@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LocalAPI · Control panel</title>
+<style>
+:root{
+  --bg:#0b0d13;--bg2:#10131c;--panel:#141823;--card:#181c28;--card-hi:#1f2434;--line:#2a3042;
+  --text:#e7e9f2;--muted:#9097ab;--faint:#5d6378;
+  --blue:#4f7dff;--indigo:#6c63ff;--purple:#a06cff;--cyan:#38d3e8;--green:#3ddc97;--amber:#f5b445;--red:#ff5d73;
+  --r:16px;--ease:cubic-bezier(.22,1,.36,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI Variable","Segoe UI",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+body{overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+code,.mono{font-family:"Cascadia Code",Consolas,ui-monospace,monospace}
+a{color:var(--cyan)}
+#backdrop{position:fixed;inset:0;z-index:0;pointer-events:none}
+.app{position:relative;z-index:1;display:grid;grid-template-columns:240px 1fr;height:100vh}
+/* --- sidebar --- */
+nav{background:linear-gradient(180deg,#121522 0%,#151330 100%);border-right:1px solid var(--line);display:flex;flex-direction:column;padding:18px 12px}
+.brand{display:flex;align-items:center;gap:12px;padding:4px 8px 20px}
+.brand canvas{width:44px;height:44px}
+.brand b{font-size:20px;font-weight:600;letter-spacing:.2px}
+.brand small{display:block;color:var(--muted);font-size:11.5px}
+.nav-item{position:relative;display:flex;align-items:center;gap:12px;padding:9px 12px;margin:2px 0;border-radius:12px;cursor:pointer;color:var(--muted);transition:color .25s,background .35s var(--ease)}
+.nav-item:hover{background:rgba(255,255,255,.04);color:var(--text)}
+.nav-item.on{color:var(--text);background:linear-gradient(90deg,rgba(108,99,255,.55),rgba(108,99,255,.12))}
+.nav-item.on::before{content:"";position:absolute;left:-12px;top:50%;width:5px;height:22px;transform:translateY(-50%);border-radius:4px;background:var(--cyan);box-shadow:0 0 14px var(--cyan)}
+.nav-item svg{width:22px;height:22px;flex:none}
+.nav-item .t{font-size:14.5px}.nav-item .s{font-size:11px;color:var(--faint)}
+.nav-item.on .s{color:#c7c3ff}
+.server-box{margin-top:auto;padding:14px;border-radius:14px;background:rgba(20,30,30,.6);border:1px solid var(--line)}
+.server-box .u{color:var(--cyan);font-size:12px;word-break:break-all}
+.server-box .m{color:var(--muted);font-size:11.5px}
+/* --- main --- */
+main{position:relative;overflow:auto;padding:26px 32px 40px}
+.page{display:none}
+.page.on{display:block;animation:pageIn .5s var(--ease)}
+@keyframes pageIn{from{opacity:0;transform:translateX(36px)}to{opacity:1;transform:none}}
+h1{font-size:28px;font-weight:500;margin:0 0 4px}
+.sub{color:var(--muted);margin:0 0 20px}
+h2{font-size:18px;font-weight:500;margin:26px 0 4px}
+.card{background:rgba(24,28,40,.88);border:1px solid var(--line);border-radius:var(--r);padding:18px;box-shadow:0 8px 28px rgba(0,0,0,.35);backdrop-filter:blur(6px)}
+.row{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+.grow{flex:1}
+.grid{display:grid;gap:14px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;font-size:11.5px;border:1px solid currentColor;background:color-mix(in srgb,currentColor 14%,transparent)}
+.btn{border:1px solid var(--line);background:#1b2030;padding:8px 14px;border-radius:10px;cursor:pointer;transition:transform .2s var(--ease),background .25s,border-color .25s,box-shadow .25s}
+.btn:hover{background:var(--card-hi);border-color:#3a4260;transform:translateY(-1px)}
+.btn:active{transform:translateY(1px) scale(.98)}
+.btn.primary{border:0;background:linear-gradient(120deg,var(--indigo),var(--purple),var(--indigo));background-size:200% 100%;animation:sheen 4s linear infinite;box-shadow:0 6px 20px rgba(108,99,255,.35)}
+.btn.danger{color:#ffb3bd;border-color:#5b2a35;background:#2a1820}
+.btn:disabled{opacity:.5;pointer-events:none}
+@keyframes sheen{to{background-position:-200% 0}}
+input[type=text],input[type=password],input[type=number],select,textarea{background:#0f121b;border:1px solid var(--line);border-radius:10px;padding:8px 10px;outline:none;transition:border-color .2s,box-shadow .2s;width:100%}
+input:focus,select:focus,textarea:focus{border-color:var(--indigo);box-shadow:0 0 0 3px rgba(108,99,255,.2)}
+label.f{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center;margin:10px 0;color:var(--muted)}
+.toggle{position:relative;width:42px;height:24px;flex:none;border-radius:99px;background:#2a2f40;cursor:pointer;transition:background .3s}
+.toggle::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .35s var(--ease)}
+.toggle.on{background:linear-gradient(90deg,var(--indigo),var(--purple))}
+.toggle.on::after{transform:translateX(18px)}
+/* status dots */
+.dot{width:10px;height:10px;border-radius:50%;background:var(--c,var(--blue));flex:none;position:relative}
+.dot.live::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--c);animation:ping 1.6s ease-out infinite}
+@keyframes ping{from{opacity:.8;transform:scale(.4)}to{opacity:0;transform:scale(1.5)}}
+/* hero */
+.hero{position:relative;display:grid;grid-template-columns:300px 1fr;align-items:center;min-height:240px;overflow:hidden;background:linear-gradient(110deg,rgba(108,99,255,.22),rgba(24,28,40,.9) 40%,rgba(160,108,255,.12))}
+.hero canvas{width:280px;height:240px}
+.url{display:inline-flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:#0e111b;border:1px solid var(--line);color:var(--cyan);cursor:pointer;transition:border-color .2s}
+.url:hover{border-color:var(--cyan)}
+.url small{color:var(--muted)}
+/* quick switches */
+.sw{position:absolute;right:18px;top:62px;display:grid;grid-template-columns:auto auto;gap:8px 8px;align-items:center;font-size:11px;color:var(--muted);transform:translateZ(18px)}
+.sw .toggle{width:36px;height:20px}.sw .toggle::after{width:14px;height:14px}.sw .toggle.on::after{transform:translateX(16px)}
+.toggle.dis{opacity:.35;pointer-events:none}
+.card.off{opacity:.6;filter:saturate(.4)}
+.seat{display:inline-flex;align-items:center;gap:8px;padding:5px 12px 5px 9px;border-radius:99px;cursor:pointer;font-size:12.5px;border:1px solid color-mix(in srgb,var(--c) 18%,transparent);color:var(--faint);transition:all .35s var(--ease)}
+.seat i{width:10px;height:10px;border-radius:50%;border:1.5px solid var(--faint);transition:all .35s var(--ease)}
+.seat.on{color:var(--text);border-color:color-mix(in srgb,var(--c) 65%,transparent);background:color-mix(in srgb,var(--c) 16%,transparent)}
+.seat.on i{background:var(--c);border-color:var(--c);box-shadow:0 0 10px var(--c)}
+.seat:hover{transform:translateY(-2px)}
+/* tailscale */
+.ts{display:flex;align-items:center;gap:18px;margin-top:14px;transition:border-color .6s,box-shadow .6s}
+.ts.on{border-color:rgba(61,220,151,.55);box-shadow:0 8px 28px rgba(0,0,0,.35),0 0 26px rgba(61,220,151,.15)}
+.mesh{position:relative;width:56px;height:56px;flex:none;animation:sweep 12s linear infinite}
+.mesh b{position:absolute;left:21px;top:21px;width:14px;height:14px;border-radius:50%;background:var(--cyan);box-shadow:0 0 16px var(--cyan);transition:background .6s,box-shadow .6s}
+.mesh i{position:absolute;left:24px;top:24px;width:8px;height:8px;border-radius:50%;background:var(--muted);transition:background .6s}
+.mesh i:nth-child(1){transform:rotate(0deg) translateX(22px)}.mesh i:nth-child(2){transform:rotate(120deg) translateX(22px)}.mesh i:nth-child(3){transform:rotate(240deg) translateX(22px)}
+.ts.on .mesh b{background:var(--green);box-shadow:0 0 22px var(--green)}.ts.on .mesh i{background:var(--green);animation:pulse 1.6s ease-in-out infinite}
+.toggle.wait{pointer-events:none;opacity:.6;animation:pulse 1s infinite}
+/* tiles */
+.tiles{grid-template-columns:repeat(4,1fr);margin-top:18px}
+.tile{display:flex;justify-content:space-between;align-items:center;min-height:108px}
+.tile .v{font-size:30px}
+.tile .l{color:var(--muted);font-size:12.5px}
+.tile svg circle{transition:stroke-dashoffset 1s var(--ease)}
+/* 3D tilt cards */
+.cards{grid-template-columns:repeat(auto-fill,minmax(290px,1fr))}
+.tilt{perspective:900px}
+.tilt>.card{transform-style:preserve-3d;transition:transform .45s var(--ease),box-shadow .4s,border-color .4s;cursor:pointer;min-height:168px;position:relative;overflow:hidden}
+.tilt>.card::before{content:"";position:absolute;inset:0;background:radial-gradient(400px circle at var(--mx,50%) var(--my,0%),color-mix(in srgb,var(--c) 22%,transparent),transparent 45%);opacity:0;transition:opacity .4s}
+.tilt:hover>.card{border-color:color-mix(in srgb,var(--c) 60%,var(--line));box-shadow:0 18px 40px rgba(0,0,0,.5),0 0 30px color-mix(in srgb,var(--c) 25%,transparent)}
+.tilt:hover>.card::before{opacity:1}
+.ep-name{font-size:16.5px}
+.ep-sub{color:var(--muted);font-size:11.5px}
+.path{color:var(--cyan);font-size:12px;margin-top:14px;word-break:break-all}
+.cube{width:28px;height:28px;transform-style:preserve-3d;animation:spin 6s linear infinite;position:relative;flex:none}
+.cube i{position:absolute;inset:0;border:1.5px solid var(--c);background:color-mix(in srgb,var(--c) 22%,transparent)}
+.cube i:nth-child(1){transform:translateZ(14px)}.cube i:nth-child(2){transform:rotateY(180deg) translateZ(14px)}
+.cube i:nth-child(3){transform:rotateY(90deg) translateZ(14px)}.cube i:nth-child(4){transform:rotateY(-90deg) translateZ(14px)}
+.cube i:nth-child(5){transform:rotateX(90deg) translateZ(14px)}.cube i:nth-child(6){transform:rotateX(-90deg) translateZ(14px)}
+.cube-wrap{width:28px;height:28px;perspective:200px;transform:scale(.8)}
+@keyframes spin{from{transform:rotateX(-22deg) rotateY(0)}to{transform:rotateX(-22deg) rotateY(360deg)}}
+.spark{width:100%;height:34px;margin-top:10px}
+/* agents */
+.agent{display:grid;grid-template-columns:40px 1fr auto;gap:14px;align-items:center;margin-bottom:14px;animation:rise .5s var(--ease) both}
+@keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.radar{width:120px;height:120px;border-radius:50%;position:relative;border:1px solid rgba(56,211,232,.35);background:radial-gradient(circle,rgba(56,211,232,.08),transparent 65%)}
+.radar::before{content:"";position:absolute;inset:22px;border-radius:50%;border:1px solid rgba(56,211,232,.25)}
+.radar::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(56,211,232,.55),transparent 22%);animation:sweep 2.4s linear infinite}
+.radar.fast::after{animation-duration:.8s}
+@keyframes sweep{to{transform:rotate(360deg)}}
+.note{color:var(--amber);font-size:12px;margin-top:6px}
+/* endpoints editor */
+.split{display:grid;grid-template-columns:250px 1fr;gap:18px;align-items:start}
+.ep-list .item{display:flex;gap:10px;align-items:center;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:rgba(24,28,40,.8);margin-bottom:8px;cursor:pointer;transition:all .3s var(--ease)}
+.ep-list .item:hover{transform:translateX(3px)}
+.ep-list .item.on{border-color:var(--c);background:color-mix(in srgb,var(--c) 14%,var(--card))}
+.swatches{display:flex;gap:8px}.swatches span{width:20px;height:20px;border-radius:50%;cursor:pointer;border:2px solid transparent;transition:transform .2s}
+.swatches span:hover{transform:scale(1.15)}.swatches span.on{border-color:#fff}
+.seg{display:inline-flex;background:#0f121b;border:1px solid var(--line);border-radius:10px;padding:3px}
+.seg button{border:0;background:none;padding:6px 12px;border-radius:8px;cursor:pointer;color:var(--muted);transition:all .3s var(--ease)}
+.seg button.on{background:var(--indigo);color:#fff}
+/* mastermind */
+.mm{display:grid;grid-template-columns:1fr 300px;gap:14px;height:calc(100vh - 230px);min-height:420px}
+.chat{display:flex;flex-direction:column;min-height:0}
+.log{flex:1;overflow:auto;padding:6px 4px;display:flex;flex-direction:column;gap:12px}
+.bubble{max-width:82%;padding:12px 14px;border-radius:14px;animation:rise .45s var(--ease) both;white-space:pre-wrap;word-wrap:break-word}
+.bubble.user{align-self:flex-end;background:linear-gradient(120deg,rgba(108,99,255,.5),rgba(160,108,255,.35));border:1px solid rgba(160,108,255,.5)}
+.bubble.model{align-self:flex-start;background:rgba(24,28,40,.95);border:1px solid color-mix(in srgb,var(--c) 45%,var(--line));border-left:3px solid var(--c)}
+.bubble .who{display:flex;gap:8px;align-items:center;font-size:12.5px;margin-bottom:6px;color:var(--c)}
+.bubble .meta{margin-top:8px;font-size:11px;color:var(--faint);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.bubble.notice{align-self:center;color:var(--amber);background:rgba(245,180,69,.08);border:1px solid rgba(245,180,69,.35);font-size:12.5px}
+.typing{display:inline-flex;gap:4px}.typing i{width:6px;height:6px;border-radius:50%;background:var(--muted);animation:bob 1s infinite}
+.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes bob{50%{transform:translateY(-5px);opacity:.4}}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0 8px}
+.chip{padding:4px 12px;border-radius:99px;border:1px solid color-mix(in srgb,var(--c) 50%,transparent);background:color-mix(in srgb,var(--c) 14%,transparent);color:color-mix(in srgb,var(--c) 45%,#fff);cursor:pointer;font-size:12.5px;transition:transform .2s}
+.chip:hover{transform:translateY(-2px)}
+.audit{overflow:auto}
+.audit .e{padding:8px 0;border-bottom:1px solid rgba(255,255,255,.04);font-size:12px;animation:rise .4s var(--ease) both}
+.audit .d{color:var(--muted);font-size:11px;margin-top:3px}
+.consent{display:flex;gap:14px;align-items:center;margin-bottom:14px}
+.consent small{color:var(--muted);display:block;font-size:11.5px}
+/* status */
+.logbox{max-height:340px;overflow:auto;font-size:12.5px}
+.logbox div{padding:4px 0;display:flex;gap:10px;align-items:baseline}
+.logbox .t{color:var(--faint);width:44px;text-align:right;flex:none}
+/* toasts + modal */
+#toasts{position:fixed;right:22px;bottom:22px;display:flex;flex-direction:column;gap:8px;z-index:20}
+.toast{padding:10px 16px;border-radius:12px;background:#1b2030;border:1px solid var(--c,var(--cyan));box-shadow:0 10px 30px rgba(0,0,0,.4);animation:toastIn .45s var(--ease) both}
+@keyframes toastIn{from{opacity:0;transform:translateY(16px) scale(.96)}}
+.modal{position:fixed;inset:0;background:rgba(5,6,10,.7);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;z-index:30}
+.modal.on{display:flex}
+.modal .card{width:420px;animation:rise .45s var(--ease)}
+/* animated icons */
+.ic .spin{transform-origin:12px 12px;animation:sweep 8s linear infinite}
+.nav-item:hover .ic .spin,.nav-item.on .ic .spin{animation-duration:2.5s}
+.ic .pulse{animation:pulse 2s ease-in-out infinite;transform-origin:center}
+@keyframes pulse{50%{opacity:.35}}
+.ic .bar{transform-origin:bottom;transform-box:fill-box;animation:bar 1.4s ease-in-out infinite}
+.ic .bar:nth-child(2){animation-delay:.2s}.ic .bar:nth-child(3){animation-delay:.4s}
+@keyframes bar{50%{transform:scaleY(.5)}}
+@media (max-width:900px){.app{grid-template-columns:1fr}nav{display:none}.tiles{grid-template-columns:1fr 1fr}.mm,.split,.hero{grid-template-columns:1fr}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<canvas id="backdrop"></canvas>
+<div class="app">
+<nav>
+  <div class="brand"><canvas id="logo" width="88" height="88"></canvas><div><b>LocalAPI</b><small>subscriptions as an API</small></div></div>
+  <div id="nav"></div>
+  <div class="server-box"><div class="row" style="gap:8px"><span class="dot live" id="srvdot" style="--c:var(--green)"></span><b id="srvtxt">Connecting…</b></div><div class="u mono" id="srvurl"></div><div class="m" id="srvmeta"></div></div>
+</nav>
+<main id="main">
+
+<section class="page" id="p-overview">
+  <div class="card hero">
+    <canvas id="orb" width="560" height="480"></canvas>
+    <div>
+      <h1>Your AI subscriptions, served as an API</h1>
+      <p class="sub">Each agent on the computer running LocalAPI gets its own OpenAI- or Anthropic-style endpoint, running in a live session that keeps its memory, skills and history.</p>
+      <div class="row"><span class="url mono" id="baseurl" title="Copy">…</span><span class="pill" id="online" style="color:var(--green)">Online</span></div>
+      <div class="row" style="margin-top:16px"><button class="btn primary" onclick="go('mastermind')">Open Mastermind</button><button class="btn" onclick="scan()">Scan again</button></div>
+    </div>
+  </div>
+  <div class="card ts" id="tscard"><div class="mesh" id="tsmesh"><i></i><i></i><i></i><b></b></div><div class="grow"><div class="row" style="gap:10px"><span style="font-size:16.5px">Reach LocalAPI from your other devices</span><span class="pill" id="tspill" style="color:var(--muted)">Checking…</span></div><div class="ep-sub" id="tsnote" style="margin-top:4px">Looking for Tailscale on the computer running LocalAPI…</div></div><div id="tsctl"></div></div>
+  <div class="grid tiles" id="tiles"></div>
+  <h2>Endpoints</h2><p class="sub">Hover a card to tilt it; click to edit its routing.</p>
+  <div class="grid cards" id="cards"></div>
+</section>
+
+<section class="page" id="p-agents">
+  <div class="card row" style="justify-content:space-between">
+    <div><h1>Agents on this PC</h1><p class="sub" style="margin:0 0 14px">LocalAPI looks for AI command-line agents and local model servers, and what each one carries: sign-in, memory files, skills and saved sessions.</p>
+      <div class="row"><button class="btn primary" id="scanbtn" onclick="scan()">Scan this computer</button><span class="pill" id="foundpill" style="color:var(--green)"></span></div></div>
+    <div class="radar" id="radar"></div>
+  </div>
+  <div id="agents" style="margin-top:16px"></div>
+</section>
+
+<section class="page" id="p-endpoints">
+  <div class="split">
+    <div><div class="ep-list" id="eplist"></div><button class="btn" style="width:100%" onclick="addCustom()">+ Add a custom endpoint</button>
+      <div class="card" style="margin-top:14px"><b>Mastermind</b><div class="ep-sub">All models answer; @name singles one out.</div><div class="path mono" id="mmurl"></div><div class="ep-sub mono">model: "mastermind"</div></div></div>
+    <div class="card" id="editor"></div>
+  </div>
+</section>
+
+<section class="page" id="p-mastermind">
+  <div class="row" style="justify-content:space-between;align-items:flex-start">
+    <div><h1>Mastermind</h1><p class="sub">Every model in the room answers. @mention one to single it out; models can answer each other.</p></div>
+    <div class="row"><select id="wssel" style="width:180px" onchange="setWs(this.value)"></select><input type="text" id="wsnew" placeholder="new workspace" style="width:150px" onkeydown="if(event.key==='Enter')newWs()"><button class="btn" onclick="newChat()">New chat</button></div>
+  </div>
+  <div class="card consent"><div class="toggle" id="consent" onclick="toggleConsent()"></div><div><span id="consenttxt"></span><small>Every model-to-model message passes the local risk gate first (secrets and e-mails masked, injections and destructive commands blocked), is sealed in an envelope, gets a receipt and is written to the audit trail.</small></div></div>
+  <div class="row" id="room" style="gap:8px;margin-bottom:12px"></div>
+  <div class="mm">
+    <div class="card chat"><div class="log" id="log"></div>
+      <div class="chips" id="chips"></div>
+      <div class="row" style="flex-wrap:nowrap"><textarea id="msg" rows="2" placeholder="Message the room… (Enter to send, Shift+Enter for a new line)" onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send()}"></textarea><button class="btn primary" id="sendbtn" onclick="send()">Send</button></div>
+    </div>
+    <div class="card audit"><b style="font-size:16px">Audit trail</b><div id="auditsum" class="ep-sub"></div><div id="audit"></div></div>
+  </div>
+</section>
+
+<section class="page" id="p-logins">
+  <h1>Logins</h1><p class="sub">LocalAPI uses each agent's own sign-in, so your subscriptions stay with the agents. Signing in opens a window on the computer running LocalAPI.</p>
+  <div class="grid cards" id="logins"></div>
+</section>
+
+<section class="page" id="p-status">
+  <h1>Status</h1><p class="sub">Live health of every endpoint, refreshed as requests come in.</p>
+  <div id="statuslist"></div>
+  <h2>Activity log</h2><input type="text" id="logfilter" placeholder="Filter…" style="max-width:280px;margin:8px 0" oninput="renderStatus()">
+  <div class="card logbox mono" id="logs"></div>
+</section>
+
+<section class="page" id="p-settings">
+  <h1>Settings</h1><p class="sub">Where LocalAPI listens, who may use it, and how to reach it from other devices.</p>
+  <div class="card">
+    <label class="f">Listen on<select id="s-host"><option value="127.0.0.1">This computer only</option><option value="0.0.0.0">Other devices too (Tailscale, home network)</option></select></label>
+    <label class="f">Port<input type="number" id="s-port" min="1" max="65535"></label>
+    <p class="ep-sub">A new address or port takes effect when LocalAPI restarts its server (Settings in the app, or restart LocalAPI).</p>
+  </div>
+  <h2>Keys</h2>
+  <div class="card">
+    <label class="f">API key<div class="row" style="flex-wrap:nowrap"><input type="password" id="s-api" placeholder="none (open)"><button class="btn" onclick="genKey('s-api')">Generate</button></div></label>
+    <label class="f">Admin key<div class="row" style="flex-wrap:nowrap"><input type="password" id="s-admin" placeholder="none (only this computer)"><button class="btn" onclick="genKey('s-admin')">Generate</button></div></label>
+    <p class="ep-sub">Apps send the API key as a Bearer token or x-api-key. The admin key opens this panel from other devices.</p>
+  </div>
+  <h2>Reach it from anywhere with Tailscale</h2>
+  <div class="card"><p class="sub" style="margin:0 0 10px">Keep LocalAPI on this computer only and let Tailscale share it privately with your own devices:</p><label class="f">Tailscale port<input type="number" id="s-tsport" min="1" max="65535"></label><p class="ep-sub">Switch sharing on from the Overview page. It does the same as running:</p><span class="url mono" id="tscmd" title="Copy"></span><p class="ep-sub">LocalAPI gets its own Tailscale port, so anything else you already share is left as it is. Requests through Tailscale count as other devices: this panel then needs the admin key.</p></div>
+  <h2>Mastermind</h2>
+  <div class="card">
+    <div class="row" style="margin:8px 0"><div class="toggle" id="s-mm"></div><div>Mastermind endpoint<div class="ep-sub">/mastermind/v1 and model "mastermind" on /v1</div></div></div>
+    <div class="row" style="margin:8px 0"><div class="toggle" id="s-shared"></div><div>Share the last round with every model<div class="ep-sub">Only in workspaces where you allowed sharing</div></div></div>
+    <div class="row" style="margin:8px 0"><div class="toggle" id="s-receipts"></div><div>End API answers with their receipts</div></div>
+    <label class="f">Mastermind style<select id="s-mmstyle"><option value="OpenAI">OpenAI style</option><option value="Anthropic">Anthropic style</option></select></label>
+  </div>
+  <div class="row" style="margin-top:16px"><button class="btn primary" onclick="saveSettings()">Save settings</button></div>
+  <p class="ep-sub" style="margin-top:24px">LocalAPI <span id="ver"></span> for Windows. A Mac app is planned for version 2.</p>
+</section>
+</main>
+</div>
+<div id="toasts"></div>
+<div class="modal" id="keymodal"><div class="card"><h2 style="margin-top:0">Admin key</h2><p class="sub" id="keymsg"></p><input type="password" id="keyin" placeholder="admin key" onkeydown="if(event.key==='Enter')useKey()"><div class="row" style="margin-top:14px;justify-content:flex-end"><button class="btn primary" onclick="useKey()">Open</button></div></div></div>
+
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const COLORS=["#d9825b","#20a77f","#4f7dff","#a06cff","#f5a524","#38d3e8","#f06292","#e6e6e6"];
+const ICONS={
+ overview:'<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><circle class="pulse" cx="12" cy="12" r="4" fill="currentColor"/>',
+ agents:'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><g class="spin"><path d="M12 12 L12 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g><circle cx="16" cy="9" r="1.6" fill="currentColor"/>',
+ endpoints:'<circle cx="5" cy="12" r="2.4" fill="currentColor"/><circle cx="19" cy="5" r="2.4" fill="currentColor"/><circle class="pulse" cx="19" cy="19" r="2.4" fill="currentColor"/><path d="M7 11 L17 6 M7 13 L17 18" stroke="currentColor" stroke-width="1.6"/>',
+ mastermind:'<g class="spin"><circle cx="12" cy="5" r="2.3" fill="currentColor"/><circle cx="5.5" cy="16" r="2.3" fill="currentColor"/><circle cx="18.5" cy="16" r="2.3" fill="currentColor"/></g><circle class="pulse" cx="12" cy="12" r="2" fill="currentColor"/>',
+ logins:'<rect x="5" y="10" width="14" height="10" rx="2.5" fill="currentColor"/><path d="M8 10 V7.5 a4 4 0 0 1 8 0 V10" fill="none" stroke="currentColor" stroke-width="1.8"/>',
+ status:'<rect class="bar" x="4" y="12" width="3" height="8" rx="1" fill="currentColor"/><rect class="bar" x="10.5" y="7" width="3" height="13" rx="1" fill="currentColor"/><rect class="bar" x="17" y="4" width="3" height="16" rx="1" fill="currentColor"/>',
+ settings:'<g class="spin"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="3" stroke-dasharray="3.2 2"/></g><circle cx="12" cy="12" r="2.6" fill="none" stroke="currentColor" stroke-width="1.6"/>'
+};
+const PAGES=[["overview","Overview","Everything at a glance"],["agents","Agents","Find AI tools on this PC"],["endpoints","Endpoints","Routing and API style"],["mastermind","Mastermind","All models in one chat"],["logins","Logins","Your subscriptions"],["status","Status","Live health and logs"],["settings","Settings","Server, keys, remote"]];
+let S=null, page="overview", sel=0, edit=null, editDirty=false, ws=localStorage.getItem("la-ws")||"default", WS=null, hist=[], busy=false;
+
+/* ---------- api ---------- */
+async function api(path,body){
+  const h={"content-type":"application/json"};const k=localStorage.getItem("la-admin");if(k)h["x-admin-token"]=k;
+  const r=await fetch("/admin/api/"+path,{method:body===undefined?"GET":"POST",headers:h,body:body===undefined?undefined:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({error:"No answer"}));
+  if(r.status===401){$("keymsg").textContent=j.error;$("keyin").style.display=j.needs_key?"":"none";$("keymodal").classList.add("on");throw new Error(j.error)}
+  if(!r.ok)throw new Error(j.error||("Error "+r.status));
+  return j;
+}
+function useKey(){localStorage.setItem("la-admin",$("keyin").value.trim());$("keymodal").classList.remove("on");refresh()}
+function toast(t,c="var(--cyan)"){const d=document.createElement("div");d.className="toast";d.style.setProperty("--c",c);d.textContent=t;$("toasts").appendChild(d);setTimeout(()=>{d.style.transition="opacity .5s,transform .5s";d.style.opacity=0;d.style.transform="translateY(10px)";setTimeout(()=>d.remove(),500)},3200)}
+function copy(t){navigator.clipboard?.writeText(t).then(()=>toast("Copied"),()=>toast(t))}
+
+/* ---------- nav ---------- */
+$("nav").innerHTML=PAGES.map(([id,t,s])=>`<div class="nav-item" data-p="${id}" onclick="go('${id}')"><svg class="ic" viewBox="0 0 24 24">${ICONS[id]}</svg><div><div class="t">${t}</div><div class="s">${s}</div></div></div>`).join("");
+function go(p){if(!PAGES.some(x=>x[0]===p))p="overview";page=p;location.hash=p;document.querySelectorAll(".nav-item").forEach(n=>n.classList.toggle("on",n.dataset.p===p));document.querySelectorAll(".page").forEach(n=>n.classList.toggle("on",n.id==="p-"+p));render();if(p==="mastermind")loadWs()}
+
+/* ---------- helpers ---------- */
+const statusColor=s=>({"Off":"var(--faint)","Ready":"var(--blue)","Live session":"var(--green)","Answering":"var(--cyan)","Needs attention":"var(--red)"}[s]||"var(--blue)");
+const bstat=id=>(S?.backends||[]).find(b=>b.id===id)||{};
+const chatPath=st=>st==="Anthropic"?"/v1/messages":"/v1/chat/completions";
+function ago(ms){const s=Math.max(0,(Date.now()-ms)/1000|0);return s<60?s+"s":s<3600?(s/60|0)+"m":(s/3600|0)+"h"}
+function uptime(s){return s<60?s+"s":s<3600?(s/60|0)+"m "+(s%60)+"s":(s/3600|0)+"h "+((s%3600)/60|0)+"m"}
+function cube(c){return `<div class="cube-wrap"><div class="cube" style="--c:${c}">${"<i></i>".repeat(6)}</div></div>`}
+function spark(v,c){if(!v||v.length<2)return `<svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none"><line x1="0" y1="32" x2="100" y2="32" stroke="${c}" stroke-opacity=".35"/></svg>`;const m=Math.max(...v)||1;const pts=v.map((x,i)=>`${(i/(v.length-1)*100).toFixed(1)},${(32-x/m*28).toFixed(1)}`).join(" ");return `<svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none"><polyline points="0,34 ${pts} 100,34" fill="${c}" fill-opacity=".12" stroke="none"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`}
+function ring(f,c){const C=2*Math.PI*24;return `<svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="none" stroke="#2a3042" stroke-width="5"/><circle cx="32" cy="32" r="24" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-Math.min(1,Math.max(0,f)))}" transform="rotate(-90 32 32)" style="filter:drop-shadow(0 0 6px ${c})"/></svg>`}
+function bindTilt(root){root.querySelectorAll(".tilt").forEach(t=>{const c=t.firstElementChild;t.onmousemove=e=>{const r=t.getBoundingClientRect();const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;c.style.transform=`rotateX(${(.5-y)*10}deg) rotateY(${(x-.5)*12}deg) translateZ(6px)`;c.style.setProperty("--mx",x*100+"%");c.style.setProperty("--my",y*100+"%")};t.onmouseleave=()=>{c.style.transform=""}})}
+
+/* ---------- render ---------- */
+function render(){if(!S)return;renderChrome();({overview:renderOverview,agents:renderAgents,endpoints:renderEndpoints,mastermind:renderMm,logins:renderLogins,status:renderStatus,settings:renderSettings}[page]||(()=>{}))()}
+function renderChrome(){const c=S.config;$("srvtxt").textContent="API is running";$("srvurl").textContent=S.base_url;$("srvmeta").textContent=`${c.endpoints.length} endpoint(s) · ${S.backends.reduce((a,b)=>a+b.live_sessions,0)} live session(s)`;$("ver").textContent=S.version}
+function renderOverview(){
+  const c=S.config,bs=S.backends;$("baseurl").innerHTML=esc(S.base_url+"/v1")+" <small>Copy</small>";$("baseurl").onclick=()=>copy(S.base_url+"/v1");
+  const on=c.endpoints.filter(e=>e.enabled).length,live=bs.reduce((a,b)=>a+b.live_sessions,0),tok=bs.reduce((a,b)=>a+b.tokens_in+b.tokens_out,0);
+  const tiles=[["Endpoints on",on,on/Math.max(1,c.endpoints.length),"var(--blue)","of "+c.endpoints.length],["Live sessions",live,live/Math.max(1,on*2),"var(--green)","kept warm"],["Requests",S.total_requests,S.total_requests/Math.max(10,S.total_requests*1.2),"var(--purple)",tok+" tokens"],["Uptime",uptime(S.uptime_secs),Math.min(1,S.uptime_secs/3600),"var(--cyan)","since start"]];
+  $("tiles").innerHTML=tiles.map(([l,v,f,col,s])=>`<div class="tilt"><div class="card tile" style="--c:${col}"><div><div class="l">${l}</div><div class="v">${v}</div><div class="ep-sub" style="color:${col}">${s}</div></div>${ring(f,col)}</div></div>`).join("");
+  let h=c.endpoints.map((e,i)=>{const b=bstat(e.id),st=e.enabled?(b.status||"Ready"):"Off",sc=statusColor(st);return `<div class="tilt" onclick="sel=${i};edit=null;go('endpoints')"><div class="card ${e.enabled?"":"off"}" style="--c:${e.color}"><div class="sw" onclick="event.stopPropagation()"><span>On</span><div class="toggle ${e.enabled?"on":""}" title="Switch this endpoint on or off" onclick="sw('${e.id}',{enabled:${!e.enabled}})"></div><span>Room</span><div class="toggle ${e.in_mastermind?"on":""} ${e.enabled?"":"dis"}" title="Include it in the Mastermind chat" onclick="sw('${e.id}',{in_mastermind:${!e.in_mastermind}})"></div></div><div class="row" style="flex-wrap:nowrap">${cube(e.color)}<div class="grow"><div class="ep-name">${esc(e.name)}</div><div class="ep-sub">@${esc(e.mention)} · ${esc(e.model)}</div></div><span style="color:${sc};font-size:11.5px">${st}</span><span class="dot ${st==="Live session"||st==="Answering"?"live":""}" style="--c:${sc}"></span></div><div class="path mono">/${esc(e.id)}${chatPath(e.style)}</div><div class="ep-sub" style="color:${e.color}">${e.style} style · ${b.requests||0} requests</div>${spark(b.latencies,e.color)}</div></div>`}).join("");
+  if(c.mastermind_enabled)h+=`<div class="tilt" onclick="go('mastermind')"><div class="card" style="--c:var(--purple)"><div class="row" style="flex-wrap:nowrap">${cube("#a06cff")}<div class="grow"><div class="ep-name">Mastermind</div><div class="ep-sub">${c.endpoints.filter(e=>e.enabled&&e.in_mastermind).length} models in the room · @mention to single one out</div></div><span class="dot live" style="--c:var(--green)"></span></div><div class="path mono">/mastermind${chatPath(c.mastermind_style)}</div><div class="ep-sub" style="color:var(--purple)">${c.mastermind_style} style</div></div></div>`;
+  if(!c.endpoints.length)h=`<div class="card">No agents set up yet. Scan this PC to find Claude Code, Codex, Gemini, Qwen, OpenCode, Copilot, Ollama or LM Studio.</div>`;
+  $("cards").innerHTML=h;bindTilt($("cards"));bindTilt($("tiles"));
+}
+function renderAgents(){
+  const sc=S.scan||[],found=sc.filter(d=>d.found);$("foundpill").textContent=found.length+" found";
+  const loginCol={LoggedIn:"var(--green)",NotLoggedIn:"var(--amber)",NotNeeded:"var(--faint)",Unknown:"var(--faint)"},loginTxt={LoggedIn:"Signed in",NotLoggedIn:"Not signed in",NotNeeded:"No sign-in needed",Unknown:"Sign-in unknown"};
+  $("agents").innerHTML=sc.map((d,i)=>{const col=d.suggested?.color||"#4f7dff",has=S.config.endpoints.some(e=>e.id===d.id);return `<div class="card agent" style="animation-delay:${i*60}ms;opacity:${d.found?1:.55}">${cube(col)}<div><div class="row"><b style="font-size:16px">${esc(d.name)}</b><span class="pill" style="color:${col}">${esc(d.vendor)}</span><span class="pill" style="color:${d.found?"var(--green)":"var(--faint)"}">${d.found?"Installed":"Not found"}</span>${d.found?`<span class="pill" style="color:${loginCol[d.login]}">${loginTxt[d.login]||d.login}</span>`:""}</div>
+  ${d.path?`<div class="mono ep-sub" style="margin-top:6px">${esc(d.path)}</div>`:""}
+  <div class="row" style="margin-top:8px;gap:6px">${d.memory_files.map(m=>`<span class="pill" style="color:var(--purple)">Memory: ${esc(m)}</span>`).join("")}${d.skills?`<span class="pill" style="color:var(--blue)">${d.skills} skills / extensions</span>`:""}${d.sessions?`<span class="pill" style="color:var(--cyan)">${d.sessions} saved sessions</span>`:""}${d.found?`<span class="pill" style="color:var(--indigo)">${{ClaudeStream:"Live stream session",Acp:"Agent Client Protocol",OpenAiUpstream:"Local model server"}[d.suggested.driver]}</span>`:""}</div>
+  ${d.notes.map(n=>`<div class="note">${esc(n)}</div>`).join("")}</div>
+  <div class="row">${d.found&&d.login==="NotLoggedIn"?`<button class="btn" onclick="login('${d.id}')">Sign in</button>`:""}${d.found?(has?`<span class="pill" style="color:var(--green)">Endpoint ready</span>`:`<button class="btn primary" onclick="importAgent('${d.id}')">Add endpoint</button>`):""}</div></div>`}).join("")||`<div class="card">Nothing scanned yet.</div>`;
+}
+function renderLogins(){
+  const sc=(S.scan||[]).filter(d=>d.found);
+  $("logins").innerHTML=sc.map(d=>{const col=d.suggested?.color||"#4f7dff",ok=d.login==="LoggedIn"||d.login==="NotNeeded";return `<div class="tilt"><div class="card" style="--c:${col}"><div class="row" style="flex-wrap:nowrap">${cube(col)}<div class="grow"><div class="ep-name">${esc(d.name)}</div><div class="ep-sub">${esc(d.vendor)}</div></div><span class="dot ${ok?"live":""}" style="--c:${ok?"var(--green)":"var(--amber)"}"></span></div>
+  <p class="ep-sub" style="margin:14px 0">${d.login==="LoggedIn"?"Signed in with your subscription.":d.login==="NotNeeded"?"Runs locally; no sign-in needed.":d.login==="NotLoggedIn"?"Not signed in yet.":"Sign-in state unknown."}</p>
+  ${d.login_args.length||d.login!=="NotNeeded"?`<button class="btn" onclick="event.stopPropagation();login('${d.id}')">${d.login==="LoggedIn"?"Sign in again":"Sign in"}</button>`:""}</div></div>`}).join("")||`<div class="card">Scan first to see your agents.</div>`;bindTilt($("logins"));
+}
+function renderStatus(){
+  if(!S)return;
+  $("statuslist").innerHTML=S.config.endpoints.map(e=>{const b=bstat(e.id),st=e.enabled?(b.status||"Ready"):"Off",sc=statusColor(st),avg=b.latencies?.length?(b.latencies.reduce((a,x)=>a+x,0)/b.latencies.length/1000).toFixed(1):"0.0";return `<div class="card" style="margin-bottom:12px;--c:${sc}"><div class="row" style="flex-wrap:nowrap"><span class="dot ${st==="Live session"||st==="Answering"?"live":""}" style="--c:${sc}"></span><div class="grow"><div class="row"><b>${esc(e.name)}</b><span class="pill" style="color:${sc}">${st}</span></div><div class="ep-sub">${b.live_sessions||0} live session(s) · ${b.requests||0} requests · ${b.errors||0} errors · average ${avg}s${b.session_id?` · session ${esc(b.session_id)}`:""}</div>${b.last_error?`<div class="note" style="color:var(--red)">${esc(b.last_error)}</div>`:""}</div><div style="width:220px">${spark(b.latencies,e.color)}</div><span class="ep-sub">${e.enabled?"On":"Off"}</span><div class="toggle ${e.enabled?"on":""}" title="Switch this endpoint on or off" onclick="sw('${e.id}',{enabled:${!e.enabled}})"></div><button class="btn" onclick="testEp('${e.id}',this)">Test</button><button class="btn" onclick="restartEp('${e.id}')">Restart</button></div></div>`}).join("");
+  const f=$("logfilter").value.toLowerCase(),lc={error:"var(--red)",warn:"var(--amber)",info:"var(--green)"};
+  $("logs").innerHTML=(S.logs||[]).filter(l=>!f||(l.text+l.source).toLowerCase().includes(f)).map(l=>`<div><span class="t">${ago(l.t)}</span><span class="pill" style="color:${lc[l.level]||"var(--blue)"}">${esc(l.source)}</span><span>${esc(l.text)}</span></div>`).join("")||"<div>Nothing yet.</div>";
+}
+
+/* ---------- endpoints editor ---------- */
+function renderEndpoints(){
+  const c=S.config;$("mmurl").textContent=S.base_url+"/mastermind/v1";
+  if(!edit||!editDirty)edit=JSON.parse(JSON.stringify(c.endpoints));
+  sel=Math.min(sel,Math.max(0,edit.length-1));
+  $("eplist").innerHTML=edit.map((e,i)=>`<div class="item ${i===sel?"on":""}" style="--c:${e.color}" onclick="sel=${i};renderEndpoints()">${cube(e.color)}<div class="grow"><div>${esc(e.name)}</div><div class="ep-sub">/${esc(e.id)} · ${e.style}</div></div><span class="dot" style="--c:${e.enabled?statusColor(bstat(e.id).status||"Ready"):"var(--faint)"}"></span></div>`).join("");
+  const e=edit[sel];if(!e){$("editor").innerHTML=`<p class="sub">No endpoints yet. Scan this PC on the Agents page or add a custom endpoint.</p>`;return}
+  const url=S.base_url+"/"+e.id+"/v1";
+  const fld=(l,k,ph="",mono=false)=>`<label class="f">${l}<input type="text" class="${mono?"mono":""}" value="${esc(e[k]??"")}" placeholder="${esc(ph)}" oninput="setF('${k}',this.value)"></label>`;
+  $("editor").innerHTML=`<div class="row"><h1 class="grow" style="font-size:22px">${esc(e.name)}</h1><span class="ep-sub">On</span><div class="toggle ${e.enabled?"on":""}" onclick="setF('enabled',${!e.enabled},true)"></div></div>
+  <div class="card" style="background:#0e111b;margin:12px 0"><div class="row"><span class="ep-sub">Base URL</span><span class="url mono" onclick="copy('${url}')">${esc(url)} <small>Copy</small></span></div><div class="row" style="margin-top:8px"><span class="ep-sub">Chat path</span><code>POST /${esc(e.id)}${chatPath(e.style)}</code><span class="ep-sub">model "${esc(e.model)}"</span></div></div>
+  <label class="f">API style<span><span class="seg"><button class="${e.style==="OpenAI"?"on":""}" onclick="setF('style','OpenAI',true)">OpenAI style</button><button class="${e.style==="Anthropic"?"on":""}" onclick="setF('style','Anthropic',true)">Anthropic style</button></span> <span class="ep-sub">(both formats are always answered)</span></span></label>
+  ${fld("Name","name")}${fld("Address name","id")}
+  <label class="f">@mention<div class="row" style="flex-wrap:nowrap"><input type="text" value="${esc(e.mention)}" oninput="setF('mention',this.value)"><div class="toggle ${e.in_mastermind?"on":""}" onclick="setF('in_mastermind',${!e.in_mastermind},true)"></div><span class="ep-sub" style="white-space:nowrap">In the Mastermind room</span></div></label>
+  ${fld("Model name","model")}
+  <label class="f">Connection<select onchange="setF('driver',this.value,true)">${[["ClaudeStream","Live stream session"],["Acp","Agent Client Protocol"],["OpenAiUpstream","Local model server"]].map(([v,l])=>`<option value="${v}" ${e.driver===v?"selected":""}>${l}</option>`).join("")}</select></label>
+  ${fld(e.driver==="OpenAiUpstream"?"Server address":"Program","command",e.driver==="OpenAiUpstream"?"http://127.0.0.1:11434/v1":"path to the agent",true)}
+  <label class="f">Arguments<input type="text" class="mono" value="${esc(joinArgs(e.args))}" oninput="setF('args',splitArgs(this.value))"></label>
+  <label class="f">Session history<select onchange="setF('session_mode',this.value,true)">${[["New","New session"],["ContinueLast","Continue last session"],["Resume","Resume a session id"]].map(([v,l])=>`<option value="${v}" ${e.session_mode===v?"selected":""}>${l}</option>`).join("")}</select></label>
+  ${e.session_mode==="Resume"?fld("Session id","resume_id","",true):""}
+  ${fld("Work folder","workdir","your home folder")}
+  <label class="f">Extra settings<textarea rows="2" placeholder="NAME=value, one per line (API_KEY for model servers)" oninput="setF('env',this.value.split('\\n').filter(l=>l.includes('=')).map(l=>[l.slice(0,l.indexOf('=')).trim(),l.slice(l.indexOf('=')+1).trim()]))">${esc((e.env||[]).map(([k,v])=>k+"="+v).join("\n"))}</textarea></label>
+  <label class="f">Endpoint key<div class="row" style="flex-wrap:nowrap"><input type="password" value="${esc(e.token)}" placeholder="optional" oninput="setF('token',this.value)"><button class="btn" onclick="setF('token','la-'+rnd(),true)">Generate</button></div></label>
+  <label class="f">Limits<div class="row" style="flex-wrap:nowrap"><span class="ep-sub">time limit (s)</span><input type="number" value="${e.timeout_secs}" style="width:100px" oninput="setF('timeout_secs',+this.value)"><span class="ep-sub">live sessions</span><input type="number" value="${e.max_sessions}" style="width:80px" oninput="setF('max_sessions',+this.value)"></div></label>
+  <label class="f">Colour<div class="swatches">${COLORS.map(c=>`<span style="background:${c}" class="${e.color.toLowerCase()===c?"on":""}" onclick="setF('color','${c}',true)"></span>`).join("")}</div></label>
+  <div class="row" style="margin-top:18px"><button class="btn primary" onclick="saveEndpoints()" ${editDirty?"":"disabled"}>Save changes</button><button class="btn" onclick="testEp('${e.id}',this)">Send a test message</button><button class="btn" onclick="warmEp('${e.id}')">Open a session now</button><button class="btn" onclick="restartEp('${e.id}')">Close its sessions</button><span class="grow"></span><button class="btn danger" onclick="removeEp()">Remove</button></div>`;
+}
+function setF(k,v,re){edit[sel][k]=v;editDirty=true;if(re)renderEndpoints();else{const b=document.querySelector("#editor .btn.primary");if(b)b.disabled=false}}
+function joinArgs(a){return(a||[]).map(x=>/\s/.test(x)||!x?`"${x}"`:x).join(" ")}
+function splitArgs(s){const o=[];let c="",q=false,h=false;for(const ch of s){if(ch==='"'){q=!q;h=true}else if(/\s/.test(ch)&&!q){if(h||c)o.push(c);c="";h=false}else{c+=ch;h=true}}if(h||c)o.push(c);return o}
+function rnd(){const a=new Uint8Array(18);crypto.getRandomValues(a);return Array.from(a,b=>b.toString(16).padStart(2,"0")).join("")}
+function addCustom(){if(!edit)edit=JSON.parse(JSON.stringify(S.config.endpoints));edit.push({id:"custom",name:"Custom agent",mention:"custom",driver:"Acp",command:"",args:[],model:"custom",style:"OpenAI",enabled:true,in_mastermind:true,session_mode:"New",resume_id:"",workdir:"",token:"",timeout_secs:600,max_sessions:4,env:[],color:COLORS[edit.length%COLORS.length]});sel=edit.length-1;editDirty=true;go("endpoints")}
+function removeEp(){if(!confirm("Remove this endpoint? The agent itself stays installed."))return;edit.splice(sel,1);sel=Math.max(0,sel-1);editDirty=true;saveEndpoints()}
+async function saveEndpoints(){try{const c=JSON.parse(JSON.stringify(S.config));c.endpoints=edit;await api("config",c);editDirty=false;toast("Routing saved and applied","var(--green)");await refresh()}catch(e){toast(e.message,"var(--red)")}}
+async function sw(id,body){try{const r=await api(`endpoints/${id}/switch`,body);const e=r.endpoint;
+  toast(body.enabled!==undefined?(e.enabled?`${e.name} is on`:`${e.name} is off; its sessions were closed`):(e.in_mastermind?`${e.name} joined the Mastermind room`:`${e.name} left the Mastermind room`),(body.enabled??body.in_mastermind)?"var(--green)":"var(--amber)");
+  if(edit&&!editDirty)edit=null;else if(edit){const x=edit.find(x=>x.id===id);if(x){x.enabled=e.enabled;x.in_mastermind=e.in_mastermind}}
+  }catch(err){toast(err.message,"var(--red)")}await refresh()}
+async function testEp(id,btn){btn.disabled=true;const old=btn.textContent;btn.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';try{const r=await api(`endpoints/${id}/test`,{});toast(r.ok?`Answered in ${(r.latency_ms/1000).toFixed(1)}s: ${r.text.slice(0,80)}`:r.error,r.ok?"var(--green)":"var(--red)")}catch(e){toast(e.message,"var(--red)")}btn.disabled=false;btn.textContent=old;refresh()}
+async function warmEp(id){try{await api(`endpoints/${id}/warm`,{});toast("Session open","var(--green)")}catch(e){toast(e.message,"var(--red)")}refresh()}
+async function restartEp(id){try{await api(`endpoints/${id}/restart`,{});toast("Sessions closed; the next request opens a fresh one")}catch(e){toast(e.message,"var(--red)")}refresh()}
+async function scan(){go("agents");$("radar").classList.add("fast");$("scanbtn").disabled=true;try{await api("scan",{});toast("Scan finished","var(--green)")}catch(e){toast(e.message,"var(--red)")}$("radar").classList.remove("fast");$("scanbtn").disabled=false;refresh()}
+async function importAgent(id){try{await api("import/"+id,{});toast("Endpoint added","var(--green)")}catch(e){toast(e.message,"var(--red)")}refresh()}
+async function login(id){try{const r=await api("login/"+id,{});toast(r.note||"Sign-in opened")}catch(e){toast(e.message,"var(--red)")}}
+
+/* ---------- settings ---------- */
+function renderSettings(){
+  const c=S.config,a=document.activeElement;if(a&&a.closest&&a.closest("#p-settings"))return;
+  $("s-host").value=c.host==="127.0.0.1"||c.host==="localhost"?"127.0.0.1":"0.0.0.0";$("s-port").value=c.port;$("s-api").value=c.api_token;$("s-admin").value=c.admin_token;$("s-mmstyle").value=c.mastermind_style;
+  [["s-mm","mastermind_enabled"],["s-shared","mastermind_shared_context"],["s-receipts","mastermind_receipts_in_text"]].forEach(([id,k])=>{const t=$(id);t.classList.toggle("on",!!c[k]);t.onclick=()=>t.classList.toggle("on")});
+  $("s-tsport").value=c.tailscale_https_port;const tc=`tailscale serve --bg --https=${c.tailscale_https_port} http://127.0.0.1:${c.port}`;$("tscmd").innerHTML=esc(tc)+" <small>Copy</small>";$("tscmd").onclick=()=>copy(tc);
+}
+function genKey(id){$(id).value="la-"+rnd();$(id).type="text"}
+async function saveSettings(){const c=JSON.parse(JSON.stringify(S.config));c.host=$("s-host").value;c.port=+$("s-port").value||c.port;c.api_token=$("s-api").value.trim();const oldAdmin=c.admin_token;c.admin_token=$("s-admin").value.trim();c.mastermind_style=$("s-mmstyle").value;c.tailscale_https_port=+$("s-tsport").value||c.tailscale_https_port;c.mastermind_enabled=$("s-mm").classList.contains("on");c.mastermind_shared_context=$("s-shared").classList.contains("on");c.mastermind_receipts_in_text=$("s-receipts").classList.contains("on");
+  try{await api("config",c);if(c.admin_token&&c.admin_token!==oldAdmin)localStorage.setItem("la-admin",c.admin_token);toast("Settings saved","var(--green)");document.activeElement?.blur();refresh()}catch(e){toast(e.message,"var(--red)")}}
+
+/* ---------- mastermind ---------- */
+async function loadWs(){try{WS=await api("workspace?id="+encodeURIComponent(ws));renderMm()}catch(e){}}
+function setWs(v){ws=v;localStorage.setItem("la-ws",v);hist=[];$("log").innerHTML="";loadWs()}
+function newWs(){const v=$("wsnew").value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g,"-");if(!v)return;$("wsnew").value="";setWs(v)}
+function newChat(){hist=[];$("log").innerHTML="";emptyRoom();toast("New chat started")}
+async function toggleConsent(){const g=!(WS?.consent?.granted);try{await api("consent",{workspace:ws,granted:g});toast(g?"Models in this workspace may now see and answer each other":"Sharing switched off for this workspace",g?"var(--purple)":"var(--amber)")}catch(e){toast(e.message,"var(--red)")}loadWs()}
+function emptyRoom(){if(!$("log").children.length){const ms=S.config.endpoints.filter(e=>e.enabled&&e.in_mastermind);$("log").innerHTML=`<div id="empty" style="margin:auto;text-align:center;color:var(--muted)"><canvas id="roomc" width="520" height="300" style="width:260px;height:150px"></canvas><div>The room is listening. Say hello, or @mention one model.</div><div class="ep-sub">${ms.map(m=>"@"+esc(m.mention)).join(" · ")}</div></div>`}}
+function renderMm(){
+  if(!S)return;const ids=new Set([...(S.workspaces||[]),"default",ws]);$("wssel").innerHTML=[...ids].map(w=>`<option ${w===ws?"selected":""}>${esc(w)}</option>`).join("");
+  const g=!!WS?.consent?.granted;$("consent").classList.toggle("on",g);$("consenttxt").textContent=g?"Models in this workspace can see and answer each other":"Models in this workspace answer on their own. Switch on to let them see and answer each other";
+  const off=S.config.endpoints.filter(e=>!e.enabled);
+  $("room").innerHTML=`<span class="ep-sub">In the room:</span>`+S.config.endpoints.filter(e=>e.enabled).map(e=>`<span class="seat ${e.in_mastermind?"on":""}" style="--c:${e.color}" title="${e.in_mastermind?"In the room. Click to leave it out.":"Left out. Click to bring it into the room."}" onclick="sw('${e.id}',{in_mastermind:${!e.in_mastermind}})"><i></i>${esc(e.name)}</span>`).join("")+(off.length?`<span class="ep-sub">Switched off: ${off.map(e=>esc(e.name)).join(", ")}</span>`:"");
+  const ms=S.config.endpoints.filter(e=>e.enabled&&e.in_mastermind);
+  $("chips").innerHTML=`<span class="ep-sub" style="align-self:center">Ask:</span>`+ms.map(m=>`<span class="chip" style="--c:${m.color}" onclick="addMention('${esc(m.mention)}')">@${esc(m.mention)}</span>`).join("")+`<span class="chip" style="--c:#a06cff" onclick="addMention('all')">@all</span>`;
+  emptyRoom();
+  if(WS){const r=WS.receipts||[],est=Math.max(0,r.reduce((a,x)=>a+x.est_cost_usd,0)),tok=r.reduce((a,x)=>a+x.input_tokens+x.output_tokens,0);
+    $("auditsum").innerHTML=`${r.length} calls · ${r.filter(x=>x.cross_model).length} cross-model · ${tok} tokens<div style="color:var(--green)">~$${est.toFixed(4)} at API prices · $0.00 billed (subscription)</div>`;
+    const kc={blocked:"var(--red)","verdict-refused":"var(--red)",withheld:"var(--amber)",transmitted:"var(--green)",verdict:"var(--green)",consent:"var(--purple)",intent:"var(--cyan)"};
+    $("audit").innerHTML=(WS.audit||[]).slice(-80).reverse().map(a=>`<div class="e"><div class="row" style="gap:6px"><span class="pill" style="color:${kc[a.kind]||"var(--blue)"}">${esc(a.kind)}</span><span>${esc(a.from)} to ${esc(a.to)}</span><span class="grow"></span><span class="ep-sub">${ago(a.t)}</span></div>${a.detail?`<div class="d">${esc(a.detail)}</div>`:""}</div>`).join("")||`<p class="ep-sub">Nothing recorded in this workspace yet.</p>`}
+}
+function addMention(m){const t=$("msg");if(t.value&&!t.value.endsWith(" "))t.value+=" ";t.value+="@"+m+" ";t.focus()}
+function bubble(cls,html,col){$("empty")?.remove();const d=document.createElement("div");d.className="bubble "+cls;if(col)d.style.setProperty("--c",col);d.innerHTML=html;$("log").appendChild(d);$("log").scrollTop=1e9;return d}
+async function send(){
+  const t=$("msg").value.trim();if(!t||busy)return;busy=true;$("sendbtn").disabled=true;$("msg").value="";
+  bubble("user",esc(t));hist.push({role:"user",content:t});
+  const wait=bubble("model",`<div class="who">The room is thinking</div><span class="typing"><i></i><i></i><i></i></span>`,"#6c63ff");
+  try{const o=await api("mastermind",{workspace:ws,model:"mastermind",messages:hist});wait.remove();
+    (o.notices||[]).forEach(n=>bubble("notice",esc(n)));
+    (o.answers||[]).forEach((a,i)=>{const r=a.record||{},env=a.envelope?.id;const d=bubble("model",`<div class="who">${cube(a.color)}<b>${esc(a.name)}</b>${a.kind!=="answer"?`<span class="pill">${esc(a.kind)}</span>`:""}${a.to&&a.to!=="you"?`<span class="ep-sub">to @${esc(a.to)}</span>`:""}${a.receipt?.cross_model?`<span class="pill" style="color:var(--purple)">cross-model</span>`:""}</div><div>${esc(a.text)}</div><div class="meta">${r.gate?`<span class="pill" style="color:${{Allow:"var(--green)",Redact:"var(--amber)",Block:"var(--red)"}[r.gate]}">gate: ${r.gate}</span>`:""}${(r.checks||[]).map(c=>`<span>${esc(c)}</span>`).join(" · ")}${a.receipt_line?`<div style="width:100%">Receipt  ${esc(a.receipt_line)}</div>`:""}${env&&a.ok?`<button class="btn" style="padding:3px 10px;font-size:11.5px" onclick="review('${env}',this)">Ask another model to review</button>`:""}</div>`,a.ok?a.color:"#ff5d73");d.style.animationDelay=i*90+"ms"});
+    hist.push({role:"assistant",content:(o.answers||[]).filter(a=>a.ok).map(a=>`${a.name}: ${a.text}`).join("\n\n")});
+  }catch(e){wait.remove();bubble("notice",esc(e.message))}
+  busy=false;$("sendbtn").disabled=false;loadWs();refresh();
+}
+async function review(env,btn){btn.disabled=true;btn.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';try{const r=(await api("review",{workspace:ws,envelope:env})).record;btn.outerHTML=`<span class="pill" style="color:${r.verdict==="pass"?"var(--green)":"var(--amber)"}">${esc(r.reviewer)}: ${esc(r.verdict)} ${r.score??""}/10 · ${esc(r.note)}</span>`}catch(e){btn.disabled=false;btn.textContent="Review failed: "+e.message}loadWs()}
+
+/* ---------- tailscale ---------- */
+let TS=null,tsBusy=false;
+async function tsLoad(){try{TS=await api("tailscale");renderTs()}catch(e){}}
+function renderTs(){if(!TS)return;const c=$("tscard");c.classList.toggle("on",TS.serving);
+  const [txt,col]=!TS.installed?["Tailscale not installed","var(--amber)"]:!TS.running?["Tailscale not connected","var(--amber)"]:TS.serving?["Shared over Tailscale","var(--green)"]:["Only this PC","var(--muted)"];
+  $("tspill").textContent=txt;$("tspill").style.color=col;
+  $("tsnote").innerHTML=TS.serving?`<span class="url mono" style="padding:3px 8px" onclick="copy('${esc(TS.url)}/v1')">${esc(TS.url)}/v1 <small>Copy</small></span> <span class="ep-sub">${S&&!S.config.admin_token?"· set an admin key to open this panel from other devices":"· private to your Tailscale devices"}</span>`:esc(TS.note);
+  $("tsctl").innerHTML=TS.installed&&TS.running?`<div class="toggle ${TS.serving?"on":""} ${tsBusy?"wait":""}" onclick="tsSet(${!TS.serving})" title="${TS.serving?"Stop sharing":"Share over Tailscale"}"></div>`:!TS.installed?`<a class="btn" href="https://tailscale.com/download" target="_blank" rel="noopener">Get Tailscale</a>`:"";}
+async function tsSet(on){if(tsBusy)return;tsBusy=true;renderTs();try{TS=await api("tailscale",{on});toast(on?"Shared over Tailscale":"No longer shared over Tailscale",on?"var(--green)":"var(--amber)")}catch(e){toast(e.message,"var(--red)")}tsBusy=false;renderTs();refresh()}
+setInterval(()=>{if(!document.hidden&&page==="overview"&&!tsBusy)tsLoad()},20000);
+
+/* ---------- polling ---------- */
+async function refresh(){try{S=await api("state");$("srvdot").style.setProperty("--c","var(--green)");render()}catch(e){$("srvtxt").textContent="Not reachable";$("srvdot").style.setProperty("--c","var(--red)")}}
+setInterval(()=>{if(!document.hidden)refresh()},2500);
+
+/* ---------- 3D canvases ---------- */
+const ico=(()=>{const t=(1+Math.sqrt(5))/2;const v=[[-1,t,0],[1,t,0],[-1,-t,0],[1,-t,0],[0,-1,t],[0,1,t],[0,-1,-t],[0,1,-t],[t,0,-1],[t,0,1],[-t,0,-1],[-t,0,1]].map(p=>{const l=Math.hypot(...p);return p.map(x=>x/l)});const e=[];for(let i=0;i<12;i++)for(let j=i+1;j<12;j++){const d=Math.hypot(v[i][0]-v[j][0],v[i][1]-v[j][1],v[i][2]-v[j][2]);if(d<1.1)e.push([i,j])}return{v,e}})();
+function rot(p,a,b){let[x,y,z]=p;let c=Math.cos(a),s=Math.sin(a);[x,z]=[x*c-z*s,x*s+z*c];c=Math.cos(b);s=Math.sin(b);[y,z]=[y*c-z*s,y*s+z*c];return[x,y,z]}
+function drawOrb(cv,t,energy){const g=cv.getContext("2d"),W=cv.width,H=cv.height,cx=W/2,cy=H/2,R=Math.min(W,H)*.3;g.clearRect(0,0,W,H);
+  const halo=g.createRadialGradient(cx,cy,0,cx,cy,R*1.9);halo.addColorStop(0,`rgba(255,180,255,${.55+energy*.3})`);halo.addColorStop(.35,"rgba(160,108,255,.35)");halo.addColorStop(1,"rgba(79,125,255,0)");g.fillStyle=halo;g.beginPath();g.arc(cx,cy,R*1.9,0,7);g.fill();
+  for(let k=0;k<2;k++){g.strokeStyle=k?"rgba(56,211,232,.55)":"rgba(160,108,255,.45)";g.lineWidth=2;g.beginPath();g.ellipse(cx,cy,R*1.45,R*1.45*(.28+.1*Math.sin(t*.5+k)),t*(k?.3:-.2)+k,0,7);g.stroke();
+    const a=t*(k?1.1:-.8);g.fillStyle=k?"#38d3e8":"#e1d4ff";g.beginPath();const ex=R*1.45*Math.cos(a),ey=R*1.45*(.28+.1*Math.sin(t*.5+k))*Math.sin(a),rr=t*(k?.3:-.2)+k;g.arc(cx+ex*Math.cos(rr)-ey*Math.sin(rr),cy+ex*Math.sin(rr)+ey*Math.cos(rr),5,0,7);g.fill()}
+  const P=ico.v.map(p=>rot(p,t*.45,.35+Math.sin(t*.3)*.25));g.lineWidth=1.6;
+  ico.e.forEach(([i,j])=>{const a=P[i],b=P[j],d=(a[2]+b[2])/2;g.strokeStyle=`rgba(140,220,255,${.25+.5*(d+1)/2})`;g.beginPath();g.moveTo(cx+a[0]*R,cy+a[1]*R);g.lineTo(cx+b[0]*R,cy+b[1]*R);g.stroke()});
+  P.forEach(p=>{const s=3+2.5*(p[2]+1);g.fillStyle=`rgba(255,255,255,${.5+.5*(p[2]+1)/2})`;g.shadowColor="#8fb3ff";g.shadowBlur=12;g.beginPath();g.arc(cx+p[0]*R,cy+p[1]*R,s,0,7);g.fill()});g.shadowBlur=0}
+function drawRoom(cv,t){const g=cv.getContext("2d"),W=cv.width,H=cv.height,cx=W/2,cy=H/2;g.clearRect(0,0,W,H);const ms=(S?.config.endpoints||[]).filter(e=>e.enabled&&e.in_mastermind);
+  const halo=g.createRadialGradient(cx,cy,0,cx,cy,90);halo.addColorStop(0,"rgba(240,200,255,.9)");halo.addColorStop(.3,"rgba(160,108,255,.4)");halo.addColorStop(1,"rgba(108,99,255,0)");g.fillStyle=halo;g.beginPath();g.arc(cx,cy,90,0,7);g.fill();
+  ms.forEach((m,i)=>{const a=t*.4+i/ms.length*Math.PI*2,x=cx+Math.cos(a)*200,y=cy+Math.sin(a)*90;g.strokeStyle=m.color+"88";g.lineWidth=1.5;g.beginPath();g.moveTo(cx,cy);g.lineTo(x,y);g.stroke();g.fillStyle=m.color;g.shadowColor=m.color;g.shadowBlur=18;g.beginPath();g.arc(x,y,11+3*Math.sin(t*2+i),0,7);g.fill();g.shadowBlur=0;g.fillStyle="#cfd3e6";g.font="22px Segoe UI";g.textAlign="center";g.fillText("@"+m.mention,x,y+36)})}
+function drawBackdrop(cv,t){const g=cv.getContext("2d");if(cv.width!==innerWidth||cv.height!==innerHeight){cv.width=innerWidth;cv.height=innerHeight}const W=cv.width,H=cv.height;g.fillStyle="#0b0d13";g.fillRect(0,0,W,H);
+  [[.78,.22,"79,125,255",.35],[.4,.95,"160,108,255",.28],[.15,.2,"56,211,232",.08]].forEach(([x,y,c,a],i)=>{const px=W*(x+.03*Math.sin(t*.15+i)),py=H*(y+.03*Math.cos(t*.12+i)),r=Math.max(W,H)*.45;const gr=g.createRadialGradient(px,py,0,px,py,r);gr.addColorStop(0,`rgba(${c},${a})`);gr.addColorStop(1,`rgba(${c},0)`);g.fillStyle=gr;g.fillRect(0,0,W,H)});
+  g.fillStyle="rgba(255,255,255,.05)";for(let x=10;x<W;x+=26)for(let y=10;y<H;y+=26)g.fillRect(x,y,1.2,1.2)}
+let last=0;function frame(ts){const t=ts/1000;if(ts-last>30){last=ts;drawBackdrop($("backdrop"),t);const busyE=(S?.backends||[]).some(b=>b.busy>0)||busy?1:0;if(page==="overview")drawOrb($("orb"),t,busyE);drawOrb($("logo"),t*1.3,0);const rc=$("roomc");if(rc&&page==="mastermind")drawRoom(rc,t)}requestAnimationFrame(frame)}
+requestAnimationFrame(frame);
+go((location.hash||"#overview").slice(1).replace(/[^a-z]/g,"")||"overview");refresh();tsLoad();
+</script>
+</body>
+</html>

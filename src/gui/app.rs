@@ -1,0 +1,728 @@
+//! The native window: side bar, page transitions, background jobs, toasts
+//! and the `--screenshot` mode.
+
+use super::fx::{self, Icon};
+use super::theme::{self, *};
+use egui::{pos2, vec2, Align2, Color32, Rect, Sense, Stroke, UiBuilder};
+use localapi::config::Config;
+use localapi::engine::{Engine, MmEvent, MmOutcome};
+use localapi::protocol::Msg;
+use localapi::room::DriverRecord;
+use localapi::server::ServerHandle;
+use std::collections::HashMap;
+use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
+pub enum Page {
+    Overview,
+    Agents,
+    Endpoints,
+    Mastermind,
+    Logins,
+    Status,
+    Settings,
+}
+
+pub const PAGES: [(Page, Icon, &str, &str); 7] = [
+    (Page::Overview, Icon::Overview, "Overview", "Everything at a glance"),
+    (Page::Agents, Icon::Agents, "Agents", "Find AI tools on this PC"),
+    (Page::Endpoints, Icon::Endpoints, "Endpoints", "Routing and API style"),
+    (Page::Mastermind, Icon::Mastermind, "Mastermind", "All models in one chat"),
+    (Page::Logins, Icon::Logins, "Logins", "Your subscriptions"),
+    (Page::Status, Icon::Status, "Status", "Live health and logs"),
+    (Page::Settings, Icon::Settings, "Settings", "Server, keys, remote"),
+];
+
+pub struct Toast {
+    pub text: String,
+    pub color: Color32,
+    pub born: f64,
+}
+
+pub struct LiveSlot {
+    pub slot: String,
+    pub backend: String,
+    pub kind: String,
+    pub to: String,
+    pub text: String,
+    pub finished: bool,
+    pub ok: bool,
+}
+
+#[derive(Default)]
+pub struct MmLive {
+    pub slots: Vec<LiveSlot>,
+    pub done: Option<Result<MmOutcome, String>>,
+}
+
+pub enum ChatItem {
+    User { text: String, born: f64 },
+    Notice { text: String, born: f64 },
+    Model {
+        #[allow(dead_code)]
+        id: String,
+        name: String,
+        color: Color32,
+        kind: String,
+        to: String,
+        text: String,
+        ok: bool,
+        envelope: Option<String>,
+        receipt: Option<String>,
+        cross: bool,
+        gate: String,
+        checks: Vec<String>,
+        verdict: Option<String>,
+        reviewing: bool,
+        born: f64,
+    },
+}
+
+pub struct MmView {
+    pub ws: String,
+    pub new_ws: String,
+    pub input: String,
+    pub items: Vec<ChatItem>,
+    pub history: Vec<Msg>,
+    pub live: Option<Arc<Mutex<MmLive>>>,
+    pub show_audit: bool,
+}
+
+pub struct App {
+    pub engine: Arc<Engine>,
+    pub server: Option<ServerHandle>,
+    pub server_error: Option<String>,
+    pub page: Page,
+    pub page_at: f64,
+    pub edit: Config,
+    pub edit_version: u64,
+    pub dirty: bool,
+    pub selected: usize,
+    pub args_text: String,
+    pub env_text: String,
+    pub scanning: Arc<AtomicBool>,
+    pub tests: Arc<Mutex<HashMap<String, (bool, String)>>>,
+    pub testing: Arc<Mutex<Vec<String>>>,
+    pub reviews: Arc<Mutex<Vec<(String, Result<DriverRecord, String>)>>>,
+    pub toasts: Vec<Toast>,
+    pub mm: MmView,
+    pub show_keys: bool,
+    pub log_filter: String,
+    pub screenshot: Option<PathBuf>,
+    pub frame: u64,
+    pub shot_sent: bool,
+    pub persist: bool,
+    pub now: f64,
+    /// Tailscale sharing: last known state, a job running, its result to toast, last refresh time.
+    pub ts: Arc<Mutex<Option<localapi::tailscale::TsState>>>,
+    pub ts_busy: Arc<AtomicBool>,
+    pub ts_result: Arc<Mutex<Option<Result<bool, String>>>>,
+    pub ts_checked: f64,
+}
+
+impl App {
+    pub fn new(cc: &eframe::CreationContext<'_>, engine: Arc<Engine>, screenshot: Option<PathBuf>, persist: bool) -> App {
+        theme::apply(&cc.egui_ctx);
+        let cfg = engine.config();
+        let mut app = App {
+            edit_version: engine.config_version.load(Ordering::Relaxed),
+            edit: cfg.clone(),
+            engine,
+            server: None,
+            server_error: None,
+            page: Page::Overview,
+            page_at: 0.0,
+            dirty: false,
+            selected: 0,
+            args_text: String::new(),
+            env_text: String::new(),
+            scanning: Arc::new(AtomicBool::new(false)),
+            tests: Default::default(),
+            testing: Default::default(),
+            reviews: Default::default(),
+            toasts: vec![],
+            mm: MmView {
+                ws: "default".into(),
+                new_ws: String::new(),
+                input: String::new(),
+                items: vec![],
+                history: vec![],
+                live: None,
+                show_audit: true,
+            },
+            show_keys: false,
+            log_filter: String::new(),
+            screenshot,
+            frame: 0,
+            shot_sent: false,
+            persist,
+            now: 0.0,
+            ts: Arc::new(Mutex::new(None)),
+            ts_busy: Arc::new(AtomicBool::new(false)),
+            ts_result: Arc::new(Mutex::new(None)),
+            ts_checked: -100.0,
+        };
+        app.load_selected();
+        // `--page <name>` (any build): open on that page, handy with --screenshot.
+        let args: Vec<String> = std::env::args().collect();
+        if let Some(name) = args.iter().position(|a| a == "--page").and_then(|i| args.get(i + 1)) {
+            if let Some((p, ..)) = PAGES.iter().find(|(_, _, n, _)| n.eq_ignore_ascii_case(name)) {
+                app.page = *p;
+            }
+        }
+        if cfg.start_server_on_launch || app.screenshot.is_some() {
+            app.start_server();
+        }
+        app
+    }
+
+    pub fn toast(&mut self, text: impl Into<String>, color: Color32) {
+        self.toasts.push(Toast { text: text.into(), color, born: self.now });
+    }
+
+    pub fn go(&mut self, p: Page) {
+        if self.page != p {
+            self.page = p;
+            self.page_at = self.now;
+        }
+    }
+
+    pub fn start_server(&mut self) {
+        let cfg = self.engine.config();
+        match localapi::server::start(self.engine.clone(), &cfg.host, cfg.port) {
+            Ok(h) => {
+                self.server = Some(h);
+                self.server_error = None;
+            }
+            Err(e) => {
+                if self.screenshot.is_some() {
+                    // A check run while the real app holds the port: use any free port.
+                    if let Ok(h) = localapi::server::start(self.engine.clone(), &cfg.host, 0) {
+                        self.server = Some(h);
+                        return;
+                    }
+                }
+                self.server_error = Some(format!("Port {} is busy or not allowed: {e}", cfg.port));
+                self.engine.log("error", "server", self.server_error.as_deref().unwrap_or(""));
+            }
+        }
+    }
+
+    pub fn stop_server(&mut self) {
+        if let Some(s) = self.server.take() {
+            s.stop();
+            self.engine.log("info", "server", "Stopped");
+        }
+    }
+
+    pub fn base_url(&self) -> String {
+        match &self.server {
+            Some(s) => {
+                let host = if s.addr.ip().is_unspecified() { "127.0.0.1".to_string() } else { s.addr.ip().to_string() };
+                format!("http://{}:{}", host, s.addr.port())
+            }
+            None => self.engine.config().base_url(),
+        }
+    }
+
+    pub fn load_selected(&mut self) {
+        if let Some(e) = self.edit.endpoints.get(self.selected) {
+            self.args_text = join_args(&e.args);
+            self.env_text = e.env.iter().map(|(k, v)| format!("{k}={v}")).collect::<Vec<_>>().join("\n");
+        } else {
+            self.args_text.clear();
+            self.env_text.clear();
+        }
+    }
+
+    pub fn save_settings(&mut self) {
+        let before = self.engine.config();
+        match self.engine.set_config(self.edit.clone()) {
+            Ok(()) => {
+                self.edit = self.engine.config();
+                self.edit_version = self.engine.config_version.load(Ordering::Relaxed);
+                self.dirty = false;
+                self.load_selected();
+                self.toast("Saved and applied", GREEN);
+                if (before.host != self.edit.host || before.port != self.edit.port) && self.server.is_some() {
+                    self.stop_server();
+                    self.start_server();
+                    self.toast(format!("Server moved to {}", self.base_url()), CYAN);
+                }
+            }
+            Err(e) => self.toast(e, RED),
+        }
+    }
+
+    /// Flip an endpoint on/off or in/out of the Mastermind room right away.
+    pub fn switch_endpoint(&mut self, id: &str, enabled: Option<bool>, in_mastermind: Option<bool>) {
+        match self.engine.switch_endpoint(id, enabled, in_mastermind) {
+            Ok(e) => {
+                // Keep the editor in step without losing unsaved edits elsewhere.
+                if let Some(x) = self.edit.endpoints.iter_mut().find(|x| x.id == id) {
+                    x.enabled = e.enabled;
+                    x.in_mastermind = e.in_mastermind;
+                }
+                if !self.dirty {
+                    self.edit = self.engine.config();
+                }
+                self.edit_version = self.engine.config_version.load(Ordering::Relaxed);
+                let msg = match (enabled, in_mastermind) {
+                    (Some(true), _) => format!("{} is on", e.name),
+                    (Some(false), _) => format!("{} is off; its sessions were closed", e.name),
+                    (_, Some(true)) => format!("{} joined the Mastermind room", e.name),
+                    _ => format!("{} left the Mastermind room", e.name),
+                };
+                let on = enabled.or(in_mastermind).unwrap_or(true);
+                self.toast(msg, if on { GREEN } else { AMBER });
+            }
+            Err(err) => self.toast(err, RED),
+        }
+    }
+
+    pub fn rescan(&mut self) {
+        if self.scanning.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let e = self.engine.clone();
+        let flag = self.scanning.clone();
+        std::thread::spawn(move || {
+            e.rescan();
+            std::thread::sleep(std::time::Duration::from_millis(900));
+            flag.store(false, Ordering::Relaxed);
+        });
+    }
+
+    pub fn test_endpoint(&mut self, id: String) {
+        let e = self.engine.clone();
+        let tests = self.tests.clone();
+        let testing = self.testing.clone();
+        testing.lock().unwrap().push(id.clone());
+        std::thread::spawn(move || {
+            let r = match e.backend(&id) {
+                Some(b) => {
+                    let req = localapi::protocol::ChatRequest { messages: vec![Msg::user("Reply with just the word: pong")], ..Default::default() };
+                    match e.chat(&b, &req, &Default::default(), &mut |_| {}) {
+                        Ok(rep) => (true, rep.text.chars().take(80).collect()),
+                        Err(er) => (false, er),
+                    }
+                }
+                None => (false, "Save first".into()),
+            };
+            tests.lock().unwrap().insert(id.clone(), r);
+            testing.lock().unwrap().retain(|x| x != &id);
+        });
+    }
+
+    pub fn send_mastermind(&mut self) {
+        let text = self.mm.input.trim().to_string();
+        if text.is_empty() || self.mm.live.is_some() {
+            return;
+        }
+        self.mm.input.clear();
+        self.mm.items.push(ChatItem::User { text: text.clone(), born: self.now });
+        self.mm.history.push(Msg::user(text));
+        let live = Arc::new(Mutex::new(MmLive::default()));
+        self.mm.live = Some(live.clone());
+        let e = self.engine.clone();
+        let req = localapi::protocol::ChatRequest { messages: self.mm.history.clone(), ..Default::default() };
+        let ws = self.mm.ws.clone();
+        std::thread::spawn(move || {
+            let l2 = live.clone();
+            let on = move |ev: MmEvent| {
+                let mut l = l2.lock().unwrap();
+                match ev {
+                    MmEvent::Started { slot, backend, kind, to } => l.slots.push(LiveSlot {
+                        slot: slot.into(),
+                        backend: backend.into(),
+                        kind: kind.into(),
+                        to: to.into(),
+                        text: String::new(),
+                        finished: false,
+                        ok: true,
+                    }),
+                    MmEvent::Delta { slot, text } => {
+                        if let Some(s) = l.slots.iter_mut().find(|s| s.slot == slot) {
+                            s.text.push_str(text);
+                        }
+                    }
+                    MmEvent::Done { slot, ok } => {
+                        if let Some(s) = l.slots.iter_mut().find(|s| s.slot == slot) {
+                            s.finished = true;
+                            s.ok = ok;
+                        }
+                    }
+                }
+            };
+            let r = e.mastermind(&req, &ws, &on);
+            live.lock().unwrap().done = Some(r);
+        });
+    }
+
+    /// Read Tailscale's state in the background (it runs the tailscale program).
+    pub fn ts_refresh(&mut self) {
+        if self.ts_busy.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        self.ts_checked = self.now;
+        let cfg = self.engine.config();
+        let (ts, busy) = (self.ts.clone(), self.ts_busy.clone());
+        std::thread::spawn(move || {
+            let st = localapi::tailscale::status(cfg.port, cfg.tailscale_https_port);
+            *ts.lock().unwrap() = Some(st);
+            busy.store(false, Ordering::SeqCst);
+        });
+    }
+
+    /// Switch sharing over Tailscale on or off.
+    pub fn ts_set(&mut self, on: bool) {
+        if self.ts_busy.swap(true, Ordering::SeqCst) {
+            return;
+        }
+        let cfg = self.engine.config();
+        let port = self.server.as_ref().map(|s| s.addr.port()).unwrap_or(cfg.port);
+        let (ts, busy, res, e) = (self.ts.clone(), self.ts_busy.clone(), self.ts_result.clone(), self.engine.clone());
+        std::thread::spawn(move || {
+            let r = localapi::tailscale::set(on, port, cfg.tailscale_https_port);
+            match &r {
+                Ok(st) => {
+                    e.log("info", "tailscale", if st.serving { &st.note } else { "Sharing over Tailscale switched off" });
+                    *ts.lock().unwrap() = Some(st.clone());
+                }
+                Err(m) => e.log("warn", "tailscale", m),
+            }
+            *res.lock().unwrap() = Some(r.map(|st| st.serving));
+            busy.store(false, Ordering::SeqCst);
+        });
+    }
+
+    fn poll_jobs(&mut self) {
+        // Tailscale: toast a finished switch, and re-read the state now and then.
+        let ts_done = self.ts_result.lock().unwrap().take();
+        if let Some(r) = ts_done {
+            match r {
+                Ok(true) => self.toast("Shared over Tailscale", GREEN),
+                Ok(false) => self.toast("No longer shared over Tailscale", AMBER),
+                Err(e) => self.toast(e, RED),
+            }
+        }
+        if self.now - self.ts_checked > 20.0 {
+            self.ts_refresh();
+        }
+        // Mastermind turn finished?
+        let finished = self.mm.live.as_ref().and_then(|l| l.lock().unwrap().done.take());
+        if let Some(res) = finished {
+            self.mm.live = None;
+            match res {
+                Ok(o) => {
+                    for n in &o.notices {
+                        self.mm.items.push(ChatItem::Notice { text: n.clone(), born: self.now });
+                    }
+                    for a in &o.answers {
+                        let (text, ok) = match &a.result {
+                            Ok(r) => (r.text.clone(), true),
+                            Err(e) => (e.clone(), false),
+                        };
+                        self.mm.items.push(ChatItem::Model {
+                            id: a.id.clone(),
+                            name: a.name.clone(),
+                            color: parse_hex(&a.color),
+                            kind: a.kind.clone(),
+                            to: a.to.clone(),
+                            text,
+                            ok,
+                            envelope: a.envelope.as_ref().map(|e| e.id.clone()),
+                            receipt: a.receipt.as_ref().map(|r| r.line()),
+                            cross: a.receipt.as_ref().map(|r| r.cross_model).unwrap_or(false),
+                            gate: a.record.as_ref().map(|r| r.gate.label().to_string()).unwrap_or_default(),
+                            checks: a.record.as_ref().map(|r| r.checks.clone()).unwrap_or_default(),
+                            verdict: None,
+                            reviewing: false,
+                            born: self.now,
+                        });
+                    }
+                    let combined = Engine::combine(&o, false);
+                    self.mm.history.push(Msg::assistant(combined.text));
+                }
+                Err(e) => {
+                    self.mm.history.pop();
+                    self.mm.items.push(ChatItem::Notice { text: e, born: self.now });
+                }
+            }
+        }
+        // Reviews.
+        let done: Vec<(String, Result<DriverRecord, String>)> = std::mem::take(&mut *self.reviews.lock().unwrap());
+        for (env, r) in done {
+            for it in &mut self.mm.items {
+                if let ChatItem::Model { envelope: Some(e), verdict, reviewing, .. } = it {
+                    if *e == env {
+                        *reviewing = false;
+                        *verdict = Some(match &r {
+                            Ok(rec) => format!(
+                                "Reviewed by @{}: {}/10, {}{}",
+                                rec.reviewer.clone().unwrap_or_default(),
+                                rec.score.unwrap_or(0),
+                                rec.verdict.clone().unwrap_or_default(),
+                                if rec.note.is_empty() { String::new() } else { format!(" — {}", rec.note) }
+                            ),
+                            Err(er) => format!("Review not done: {er}"),
+                        });
+                    }
+                }
+            }
+        }
+        // Settings changed elsewhere (web panel, consent)?
+        let v = self.engine.config_version.load(Ordering::Relaxed);
+        if v != self.edit_version && !self.dirty {
+            self.edit = self.engine.config();
+            self.edit_version = v;
+            if self.selected >= self.edit.endpoints.len() {
+                self.selected = 0;
+            }
+            self.load_selected();
+        }
+    }
+
+    pub fn request_review(&mut self, env: String) {
+        for it in &mut self.mm.items {
+            if let ChatItem::Model { envelope: Some(e), reviewing, .. } = it {
+                if *e == env {
+                    *reviewing = true;
+                }
+            }
+        }
+        let e = self.engine.clone();
+        let ws = self.mm.ws.clone();
+        let out = self.reviews.clone();
+        std::thread::spawn(move || {
+            let r = e.review(&ws, &env, None);
+            out.lock().unwrap().push((env, r));
+        });
+    }
+
+    fn nav(&mut self, ctx: &egui::Context, t: f32) {
+        egui::SidePanel::left("nav")
+            .exact_width(236.0)
+            .resizable(false)
+            .frame(egui::Frame::default().fill(BG2).inner_margin(egui::Margin::same(0)))
+            .show(ctx, |ui| {
+                let full = ui.max_rect();
+                let p = ui.painter().clone();
+                fx::gradient_rect(&p, full, BG2, BG2, alpha(INDIGO, 0.06), alpha(PURPLE, 0.08));
+                p.line_segment([full.right_top(), full.right_bottom()], Stroke::new(1.0f32, LINE));
+
+                // Brand.
+                let brand = Rect::from_min_size(full.min + vec2(18.0, 18.0), vec2(200.0, 52.0));
+                fx::orb(&p, pos2(brand.left() + 22.0, brand.center().y), 13.0, t * 1.3, 0.0);
+                fx::text(&p, pos2(brand.left() + 50.0, brand.top() + 9.0), Align2::LEFT_TOP, "LocalAPI", 21.0, TEXT);
+                fx::text(&p, pos2(brand.left() + 51.0, brand.top() + 34.0), Align2::LEFT_TOP, "subscriptions as an API", 11.5, MUTED);
+
+                // Items.
+                let top = full.top() + 96.0;
+                let h = 50.0;
+                let active_i = PAGES.iter().position(|(pg, ..)| *pg == self.page).unwrap_or(0);
+                let sel_y = ui.ctx().animate_value_with_time(egui::Id::new("nav-sel"), top + active_i as f32 * h, 0.28);
+                let sel = Rect::from_min_size(pos2(full.left() + 12.0, sel_y + 3.0), vec2(full.width() - 24.0, h - 6.0));
+                p.rect_filled(sel, 12, alpha(INDIGO, 0.16));
+                fx::gradient_rect(&p, sel.shrink2(vec2(10.0, 1.0)), alpha(BLUE, 0.16), alpha(PURPLE, 0.03), alpha(PURPLE, 0.03), alpha(BLUE, 0.16));
+                p.rect_filled(Rect::from_min_size(pos2(sel.left() - 4.0, sel.top() + 10.0), vec2(3.0, sel.height() - 20.0)), 2, CYAN);
+                fx::glow(&p, pos2(sel.left() - 3.0, sel.center().y), 22.0, CYAN, 0.6);
+
+                for (i, (pg, ic, label, hint)) in PAGES.iter().enumerate() {
+                    let r = Rect::from_min_size(pos2(full.left() + 12.0, top + i as f32 * h + 3.0), vec2(full.width() - 24.0, h - 6.0));
+                    let resp = ui.interact(r, egui::Id::new(("nav", i)), Sense::click());
+                    let hov = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.15);
+                    let act = ui.ctx().animate_bool_with_time(egui::Id::new(("nav-act", i)), *pg == self.page, 0.3);
+                    if hov > 0.0 && *pg != self.page {
+                        p.rect_filled(r, 12, alpha(Color32::WHITE, 0.03 * hov));
+                    }
+                    let ir = Rect::from_center_size(pos2(r.left() + 24.0 + hov * 2.0, r.center().y), vec2(22.0, 22.0));
+                    fx::icon(&p, ir, *ic, t, act.max(hov * 0.5));
+                    fx::text(&p, pos2(r.left() + 46.0 + hov * 2.0, r.top() + 7.0), Align2::LEFT_TOP, label, 14.5, theme::mix(MUTED, TEXT, act.max(hov)));
+                    fx::text(&p, pos2(r.left() + 46.0 + hov * 2.0, r.top() + 25.0), Align2::LEFT_TOP, hint, 11.0, theme::mix(FAINT, MUTED, act));
+                    if resp.clicked() {
+                        self.go(*pg);
+                    }
+                    if *pg == Page::Mastermind && self.mm.live.is_some() {
+                        fx::spinner(&p, pos2(r.right() - 16.0, r.center().y), 6.0, t, CYAN);
+                    }
+                }
+
+                // Server card.
+                let card = Rect::from_min_size(pos2(full.left() + 14.0, full.bottom() - 112.0), vec2(full.width() - 28.0, 96.0));
+                fx::panel(&p, card, if self.server.is_some() { GREEN } else { RED });
+                let running = self.server.is_some();
+                fx::status_dot(&p, pos2(card.left() + 18.0, card.top() + 22.0), if running { GREEN } else { RED }, t, running);
+                fx::text(&p, pos2(card.left() + 32.0, card.top() + 13.0), Align2::LEFT_TOP, if running { "API is running" } else { "API is stopped" }, 13.5, TEXT);
+                fx::text(&p, pos2(card.left() + 16.0, card.top() + 40.0), Align2::LEFT_TOP, &self.base_url(), 12.0, CYAN);
+                let live: usize = self.engine.backends().iter().map(|b| b.live_sessions()).sum();
+                fx::text(
+                    &p,
+                    pos2(card.left() + 16.0, card.top() + 62.0),
+                    Align2::LEFT_TOP,
+                    &format!("{} endpoint(s) · {} live session(s)", self.engine.backends().iter().filter(|b| b.cfg.enabled).count(), live),
+                    11.5,
+                    MUTED,
+                );
+                let cr = ui.interact(card, egui::Id::new("srv-card"), Sense::click());
+                if cr.clicked() {
+                    self.go(Page::Settings);
+                }
+            });
+    }
+
+    fn draw_toasts(&mut self, ctx: &egui::Context) {
+        let now = self.now;
+        self.toasts.retain(|t| now - t.born < 4.0);
+        let p = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("toasts")));
+        let screen = ctx.screen_rect();
+        for (i, t) in self.toasts.iter().enumerate() {
+            let age = (now - t.born) as f32;
+            let k = fx::ease_out(age / 0.3) * (1.0 - fx::ease_in_out((age - 3.4) / 0.6).max(0.0));
+            let w = 300.0;
+            let r = Rect::from_min_size(pos2(screen.right() - w - 20.0 + (1.0 - k) * 40.0, screen.top() + 20.0 + i as f32 * 54.0), vec2(w, 44.0));
+            p.rect_filled(r, 12, alpha(PANEL, 0.96 * k));
+            p.rect_stroke(r, 12, Stroke::new(1.0f32, alpha(t.color, 0.6 * k)), egui::StrokeKind::Inside);
+            p.circle_filled(pos2(r.left() + 18.0, r.center().y), 4.0, alpha(t.color, k));
+            p.text(pos2(r.left() + 32.0, r.center().y), Align2::LEFT_CENTER, &t.text, egui::FontId::proportional(13.5), alpha(TEXT, k));
+        }
+    }
+
+    fn handle_screenshot(&mut self, ctx: &egui::Context) {
+        let Some(path) = self.screenshot.clone() else { return };
+        self.frame += 1;
+        if self.frame == 120 && !self.shot_sent {
+            self.shot_sent = true;
+            ctx.send_viewport_cmd(egui::ViewportCommand::Screenshot(egui::UserData::default()));
+        }
+        let mut image = None;
+        ctx.input(|i| {
+            for e in &i.raw.events {
+                if let egui::Event::Screenshot { image: img, .. } = e {
+                    image = Some(img.clone());
+                }
+            }
+        });
+        if let Some(img) = image {
+            let [w, h] = img.size;
+            let mut bytes = Vec::with_capacity(w * h * 4);
+            for px in &img.pixels {
+                bytes.extend_from_slice(&px.to_array());
+            }
+            if let Some(dir) = path.parent() {
+                let _ = std::fs::create_dir_all(dir);
+            }
+            match image::RgbaImage::from_raw(w as u32, h as u32, bytes) {
+                Some(buf) => {
+                    if let Err(e) = buf.save(&path) {
+                        eprintln!("Could not save screenshot: {e}");
+                    }
+                }
+                None => eprintln!("Screenshot had an unexpected size"),
+            }
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+}
+
+impl eframe::App for App {
+    fn update(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        self.now = ctx.input(|i| i.time);
+        let t = self.now as f32;
+        self.poll_jobs();
+        self.nav(ctx, t);
+        egui::CentralPanel::default().frame(egui::Frame::default().fill(BG)).show(ctx, |ui| {
+            let full = ui.max_rect();
+            fx::backdrop(ui.painter(), full, t);
+            let k = fx::ease_out(((self.now - self.page_at) / 0.42) as f32);
+            let content = full.shrink2(vec2(30.0, 22.0)).translate(vec2((1.0 - k) * 40.0, 0.0));
+            ui.scope_builder(UiBuilder::new().max_rect(content), |ui| {
+                ui.set_opacity(k);
+                egui::ScrollArea::vertical()
+                    .id_salt(("page", self.page as u8))
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| {
+                        ui.set_width(content.width() - 14.0);
+                        match self.page {
+                            Page::Overview => self.page_overview(ui, t),
+                            Page::Agents => self.page_agents(ui, t),
+                            Page::Endpoints => self.page_endpoints(ui, t),
+                            Page::Mastermind => self.page_mastermind(ui, t),
+                            Page::Logins => self.page_logins(ui, t),
+                            Page::Status => self.page_status(ui, t),
+                            Page::Settings => self.page_settings(ui, t),
+                        }
+                        ui.add_space(20.0);
+                    });
+            });
+        });
+        self.draw_toasts(ctx);
+        self.handle_screenshot(ctx);
+        ctx.request_repaint();
+    }
+}
+
+pub fn join_args(args: &[String]) -> String {
+    args.iter()
+        .map(|a| if a.contains(' ') || a.is_empty() { format!("\"{a}\"") } else { a.clone() })
+        .collect::<Vec<_>>()
+        .join(" ")
+}
+
+pub fn split_args(s: &str) -> Vec<String> {
+    let mut out = vec![];
+    let mut cur = String::new();
+    let mut quoted = false;
+    let mut has = false;
+    for c in s.chars() {
+        match c {
+            '"' => {
+                quoted = !quoted;
+                has = true;
+            }
+            c if c.is_whitespace() && !quoted => {
+                if has {
+                    out.push(std::mem::take(&mut cur));
+                    has = false;
+                }
+            }
+            c => {
+                cur.push(c);
+                has = true;
+            }
+        }
+    }
+    if has {
+        out.push(cur);
+    }
+    out
+}
+
+pub fn ago(secs: u64) -> String {
+    let now = localapi::now_secs();
+    if secs == 0 {
+        return "never".into();
+    }
+    let d = now.saturating_sub(secs);
+    if d < 5 {
+        "just now".into()
+    } else if d < 60 {
+        format!("{d}s ago")
+    } else if d < 3600 {
+        format!("{}m ago", d / 60)
+    } else {
+        format!("{}h ago", d / 3600)
+    }
+}
+
+pub fn uptime(secs: u64) -> String {
+    if secs < 60 {
+        format!("{secs}s")
+    } else if secs < 3600 {
+        format!("{}m {}s", secs / 60, secs % 60)
+    } else {
+        format!("{}h {}m", secs / 3600, (secs % 3600) / 60)
+    }
+}

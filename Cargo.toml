@@ -1,0 +1,33 @@
+[package]
+name = "localapi"
+version = "0.1.0"
+edition = "2021"
+description = "LocalAPI - turn your AI CLI subscriptions into OpenAI / Anthropic style API endpoints"
+repository = "https://github.com/BigY0shi/LocalAPI"
+readme = "README.md"
+
+[lib]
+name = "localapi"
+path = "src/lib.rs"
+
+[[bin]]
+name = "localapi"
+path = "src/main.rs"
+
+[[bin]]
+name = "localapi-fake-agent"
+path = "src/bin/fake_agent.rs"
+
+[dependencies]
+eframe = { version = "0.31.1", default-features = false, features = ["default_fonts", "glow", "accesskit"] }
+egui = "0.31.1"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dirs = "6"
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[profile.dev]
+opt-level = 1
+
+[profile.dev.package."*"]
+opt-level = 2
