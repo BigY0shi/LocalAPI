@@ -47,7 +47,7 @@ pub const KNOWN_AGENTS: &[KnownAgent] = &[
         sessions_ext: "jsonl",
         login_args: &["/login"],
         model: "claude-code",
-        color: "#d4895f",
+        color: "#CDBBFF",
     },
     KnownAgent {
         id: "codex",
@@ -64,7 +64,7 @@ pub const KNOWN_AGENTS: &[KnownAgent] = &[
         sessions_ext: "jsonl",
         login_args: &["login"],
         model: "codex",
-        color: "#10a37f",
+        color: "#B5A3F2",
     },
     KnownAgent {
         id: "gemini",
@@ -81,7 +81,7 @@ pub const KNOWN_AGENTS: &[KnownAgent] = &[
         sessions_ext: "jsonl",
         login_args: &[],
         model: "gemini-cli",
-        color: "#4f8cff",
+        color: "#DED3FF",
     },
     KnownAgent {
         id: "qwen",
@@ -98,7 +98,7 @@ pub const KNOWN_AGENTS: &[KnownAgent] = &[
         sessions_ext: "jsonl",
         login_args: &[],
         model: "qwen-code",
-        color: "#a78bfa",
+        color: "#C2B0FA",
     },
     KnownAgent {
         id: "opencode",
@@ -115,7 +115,7 @@ pub const KNOWN_AGENTS: &[KnownAgent] = &[
         sessions_ext: "jsonl",
         login_args: &["auth", "login"],
         model: "opencode",
-        color: "#f59e0b",
+        color: "#9F8FDB",
     },
     KnownAgent {
         id: "copilot",
@@ -132,7 +132,7 @@ pub const KNOWN_AGENTS: &[KnownAgent] = &[
         sessions_ext: "jsonl",
         login_args: &[],
         model: "copilot-cli",
-        color: "#e5e7eb",
+        color: "#D6C9FF",
     },
     KnownAgent {
         id: "agy",
@@ -150,7 +150,7 @@ pub const KNOWN_AGENTS: &[KnownAgent] = &[
         sessions_ext: "db",
         login_args: &["login"],
         model: "antigravity",
-        color: "#38bdf8",
+        color: "#A592E8",
     },
     KnownAgent {
         id: "hermes",
@@ -167,7 +167,7 @@ pub const KNOWN_AGENTS: &[KnownAgent] = &[
         sessions_ext: "jsonl",
         login_args: &["acp", "--setup"],
         model: "hermes",
-        color: "#f472b6",
+        color: "#E9E0FF",
     },
 ];
 
@@ -365,8 +365,8 @@ pub fn scan_with(home: &Path, dirs: &[PathBuf], probe_ports: bool) -> Vec<Detect
 
     // Local model servers.
     let servers = [
-        ("ollama", "Ollama", "ollama", 11434u16, "llama3.2", "#e2e8f0"),
-        ("lmstudio", "LM Studio", "lms", 1234u16, "local-model", "#60a5fa"),
+        ("ollama", "Ollama", "ollama", 11434u16, "llama3.2", "#8F80C4"),
+        ("lmstudio", "LM Studio", "lms", 1234u16, "local-model", "#B9AEE0"),
     ];
     for (id, name, exe, port, model, color) in servers {
         let path = find_program(exe, dirs);

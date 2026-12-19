@@ -118,9 +118,35 @@ impl Default for EndpointConfig {
             timeout_secs: 600,
             max_sessions: 4,
             env: vec![],
-            color: "#7c8cff".into(),
+            color: "#A592E8".into(),
         }
     }
+}
+
+/// Endpoint colours offered in the interface: pastel purples of different depths.
+pub const LILAC_SWATCHES: [&str; 8] = ["#CDBBFF", "#B5A3F2", "#DED3FF", "#C2B0FA", "#9F8FDB", "#D6C9FF", "#A592E8", "#E9E0FF"];
+
+/// The colourful defaults older versions gave each agent, and the lilac shade that replaces each.
+/// Colours someone picked themselves (anything not in this list) are kept.
+const OLD_DEFAULT_COLORS: [(&str, &str); 19] = [
+    ("#d4895f", "#CDBBFF"), ("#d9825b", "#CDBBFF"),
+    ("#10a37f", "#B5A3F2"), ("#20a77f", "#B5A3F2"),
+    ("#4f8cff", "#DED3FF"), ("#4f7dff", "#DED3FF"),
+    ("#a78bfa", "#C2B0FA"), ("#a06cff", "#C2B0FA"),
+    ("#f59e0b", "#9F8FDB"), ("#f5a524", "#9F8FDB"),
+    ("#e5e7eb", "#D6C9FF"), ("#e6e6e6", "#D6C9FF"),
+    ("#38bdf8", "#A592E8"), ("#38d3e8", "#A592E8"), ("#22d3ee", "#A592E8"),
+    ("#f472b6", "#E9E0FF"), ("#f06292", "#E9E0FF"),
+    ("#e2e8f0", "#8F80C4"), ("#60a5fa", "#B9AEE0"),
+];
+
+/// The lilac replacement for one of the old built-in colours, if it is one.
+pub fn lilac_for_old_default(hex: &str) -> Option<&'static str> {
+    let h = hex.trim();
+    if h.eq_ignore_ascii_case("#7c8cff") {
+        return Some("#A592E8");
+    }
+    OLD_DEFAULT_COLORS.iter().find(|(old, _)| old.eq_ignore_ascii_case(h)).map(|(_, new)| *new)
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -243,6 +269,9 @@ impl Config {
             }
             if e.timeout_secs == 0 {
                 e.timeout_secs = 600;
+            }
+            if let Some(new) = lilac_for_old_default(&e.color) {
+                e.color = new.into();
             }
         }
     }

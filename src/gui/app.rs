@@ -510,7 +510,7 @@ impl App {
             .show(ctx, |ui| {
                 let full = ui.max_rect();
                 let p = ui.painter().clone();
-                fx::gradient_rect(&p, full, BG2, BG2, alpha(INDIGO, 0.06), alpha(PURPLE, 0.08));
+                fx::gradient_rect(&p, full, BG2, BG2, theme::mix(BG2, INDIGO, 0.05), theme::mix(BG2, PURPLE, 0.06));
                 p.line_segment([full.right_top(), full.right_bottom()], Stroke::new(1.0f32, LINE));
 
                 // Brand.
@@ -525,10 +525,10 @@ impl App {
                 let active_i = PAGES.iter().position(|(pg, ..)| *pg == self.page).unwrap_or(0);
                 let sel_y = ui.ctx().animate_value_with_time(egui::Id::new("nav-sel"), top + active_i as f32 * h, 0.28);
                 let sel = Rect::from_min_size(pos2(full.left() + 12.0, sel_y + 3.0), vec2(full.width() - 24.0, h - 6.0));
-                p.rect_filled(sel, 12, alpha(INDIGO, 0.16));
-                fx::gradient_rect(&p, sel.shrink2(vec2(10.0, 1.0)), alpha(BLUE, 0.16), alpha(PURPLE, 0.03), alpha(PURPLE, 0.03), alpha(BLUE, 0.16));
+                p.rect_filled(sel, 12, alpha(INDIGO, 0.10));
+                fx::gradient_rect(&p, sel.shrink2(vec2(10.0, 1.0)), alpha(BLUE, 0.06), alpha(PURPLE, 0.01), alpha(PURPLE, 0.01), alpha(BLUE, 0.06));
                 p.rect_filled(Rect::from_min_size(pos2(sel.left() - 4.0, sel.top() + 10.0), vec2(3.0, sel.height() - 20.0)), 2, CYAN);
-                fx::glow(&p, pos2(sel.left() - 3.0, sel.center().y), 22.0, CYAN, 0.6);
+                fx::glow(&p, pos2(sel.left() - 3.0, sel.center().y), 22.0, CYAN, 0.3);
 
                 for (i, (pg, ic, label, hint)) in PAGES.iter().enumerate() {
                     let r = Rect::from_min_size(pos2(full.left() + 12.0, top + i as f32 * h + 3.0), vec2(full.width() - 24.0, h - 6.0));

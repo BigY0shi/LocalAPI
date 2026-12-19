@@ -57,8 +57,8 @@ pub fn backdrop(p: &Painter, r: Rect, t: f32) {
     p.rect_filled(r, 0, BG);
     let c1 = pos2(r.left() + r.width() * (0.72 + 0.06 * (t * 0.11).sin()), r.top() + r.height() * (0.18 + 0.05 * (t * 0.07).cos()));
     let c2 = pos2(r.left() + r.width() * (0.22 + 0.05 * (t * 0.09).cos()), r.top() + r.height() * (0.86 + 0.04 * (t * 0.13).sin()));
-    glow(p, c1, r.width().max(r.height()) * 0.42, INDIGO, 0.35);
-    glow(p, c2, r.width().max(r.height()) * 0.36, PURPLE, 0.22);
+    glow(p, c1, r.width().max(r.height()) * 0.42, INDIGO, 0.10);
+    glow(p, c2, r.width().max(r.height()) * 0.36, PURPLE, 0.06);
     let step = 28.0;
     let mut y = r.top() + 14.0;
     while y < r.bottom() {
@@ -346,17 +346,17 @@ pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
     }
     let k = ui.ctx().animate_bool_with_time(resp.id, *on, 0.18);
     let p = ui.painter();
-    let track = mix(Color32::from_rgb(45, 51, 74), INDIGO, k);
+    let track = mix(Color32::from_rgb(0x3A, 0x36, 0x45), INDIGO, k);
     p.rect_filled(rect, 12, track);
     if k > 0.0 {
-        gradient_rect(p, rect.shrink(3.0), alpha(BLUE, 0.25 * k), alpha(PURPLE, 0.35 * k), alpha(PURPLE, 0.35 * k), alpha(BLUE, 0.25 * k));
+        gradient_rect(p, rect.shrink(3.0), alpha(INDIGO, 0.25 * k), alpha(PURPLE, 0.45 * k), alpha(PURPLE, 0.45 * k), alpha(INDIGO, 0.25 * k));
     }
     let x = egui::lerp(rect.left() + 11.5..=rect.right() - 11.5, k);
     let knob = pos2(x, rect.center().y);
     if resp.hovered() {
         glow(ui.painter(), knob, 18.0, CYAN, 0.6);
     }
-    ui.painter().circle_filled(knob, 8.5, Color32::WHITE);
+    ui.painter().circle_filled(knob, 8.5, mix(TEXT, ON_ACCENT, k));
     resp
 }
 
@@ -378,7 +378,7 @@ pub fn toggle_row(ui: &mut Ui, on: &mut bool, label: &str, hint: &str) -> bool {
 /// A glowing gradient button.
 pub fn primary_button(ui: &mut Ui, text: &str, t: f32) -> Response {
     let font = FontId::proportional(14.5);
-    let galley = ui.painter().layout_no_wrap(text.to_string(), font.clone(), Color32::WHITE);
+    let galley = ui.painter().layout_no_wrap(text.to_string(), font.clone(), ON_ACCENT);
     let size = vec2(galley.size().x + 36.0, 36.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.15);
@@ -393,7 +393,7 @@ pub fn primary_button(ui: &mut Ui, text: &str, t: f32) -> Response {
     p.rect_filled(Rect::from_min_size(r.min, vec2(8.0, r.height())), egui::CornerRadius { nw: 10, sw: 10, ne: 0, se: 0 }, mix(BLUE, INDIGO, shift));
     p.rect_filled(Rect::from_min_size(pos2(r.right() - 8.0, r.top()), vec2(8.0, r.height())), egui::CornerRadius { nw: 0, sw: 0, ne: 10, se: 10 }, mix(INDIGO, PURPLE, 0.6 + shift));
     p.line_segment([r.left_top() + vec2(10.0, 1.0), r.right_top() + vec2(-10.0, 1.0)], Stroke::new(1.0f32, alpha(Color32::WHITE, 0.25 + 0.2 * h)));
-    p.galley(pos2(r.center().x - galley.size().x / 2.0, r.center().y - galley.size().y / 2.0), galley, Color32::WHITE);
+    p.galley(pos2(r.center().x - galley.size().x / 2.0, r.center().y - galley.size().y / 2.0), galley, ON_ACCENT);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
@@ -405,7 +405,7 @@ pub fn ghost_button(ui: &mut Ui, text: &str) -> Response {
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
     let p = ui.painter();
-    p.rect_filled(rect, 9, mix(CARD_HI, Color32::from_rgb(44, 51, 80), h));
+    p.rect_filled(rect, 9, mix(CARD_HI, Color32::from_rgb(0x34, 0x2F, 0x44), h));
     p.rect_stroke(rect, 9, Stroke::new(1.0f32, mix(LINE, INDIGO, h)), StrokeKind::Inside);
     p.galley(pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0), galley, TEXT);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)

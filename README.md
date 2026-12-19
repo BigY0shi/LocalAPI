@@ -2,6 +2,8 @@
 
 **Your AI subscriptions, served as an API.**
 
+> **Use at your own risk.** LocalAPI is an unofficial, independent tool. Using it with an AI subscription may violate that provider's terms of service. See the [Disclaimer](#disclaimer).
+
 Use your AI subscriptions (Claude Code, Codex, Gemini, Qwen, OpenCode, Copilot CLI, Antigravity, Hermes Agent) and local model servers (Ollama, LM Studio) from any app that expects an **OpenAI- or Anthropic-style API**.
 
 LocalAPI scans your computer for AI command-line agents, gives each one its own endpoint, and talks to it through a **live, long-running session**, not a fresh headless run per request. Each agent keeps its own memory files, skills and session history.
@@ -64,3 +66,13 @@ Every backend is tested against fake CLI agents (`localapi-fake-agent`) and a mo
 ## Roadmap
 
 - macOS app (version 2)
+
+## Disclaimer
+
+**Independent project.** LocalAPI is an unofficial, independent tool. It is not affiliated with, endorsed, sponsored or approved by Anthropic, OpenAI, Google, GitHub, Microsoft, Nous Research, Tailscale or any other company, product or service named in this project or shown in its media. All product names, logos and trademarks are the property of their respective owners and are used for identification only.
+
+**Terms of service.** Using LocalAPI to route, expose, share, automate or otherwise access an AI subscription, account, API or command-line tool may violate the terms of service, usage policies, acceptable-use policies or other agreements of that provider, and may result in rate limiting, suspension or termination of your account, loss of data, or other action by the provider. You are solely responsible for reading, understanding and complying with every agreement and law that applies to you before using LocalAPI.
+
+**At your own risk.** LocalAPI is provided "as is" and "as available", without warranty of any kind, express or implied, including without limitation warranties of merchantability, fitness for a particular purpose, accuracy and non-infringement. To the maximum extent permitted by law, the authors and contributors shall not be liable for any claim, damages, account loss, charges, data loss or other liability, whether direct, indirect, incidental or consequential, arising from or in connection with LocalAPI or its use. By using LocalAPI, you acknowledge these risks and agree that you use it entirely at your own risk.
+
+Features, results and timings shown in the showcase video are illustrative. Nothing here is legal advice.

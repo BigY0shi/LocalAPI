@@ -204,7 +204,7 @@ impl App {
                             let (r, resp) = ui.allocate_exact_size(vec2(330.0, 34.0), Sense::click());
                             let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.15);
                             let p = ui.painter();
-                            p.rect_filled(r, 9, theme::mix(Color32::from_rgb(14, 17, 27), CARD_HI, h));
+                            p.rect_filled(r, 9, theme::mix(theme::SUNKEN, CARD_HI, h));
                             p.rect_stroke(r, 9, Stroke::new(1.0f32, theme::mix(LINE, CYAN, h)), egui::StrokeKind::Inside);
                             fx::status_dot(p, pos2(r.left() + 16.0, r.center().y), if running { GREEN } else { RED }, t, running);
                             p.text(pos2(r.left() + 30.0, r.center().y), Align2::LEFT_CENTER, format!("{url}/v1"), egui::FontId::monospace(13.0), CYAN);
@@ -681,7 +681,7 @@ impl App {
                     // The address to give apps.
                     let addr = format!("{base}/{}/v1", e.id);
                     ui.add_space(6.0);
-                    egui::Frame::default().fill(Color32::from_rgb(13, 16, 25)).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(12)).show(ui, |ui| {
+                    egui::Frame::default().fill(theme::SUNKEN).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(12)).show(ui, |ui| {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
                             ui.label(RichText::new("Base URL").small().color(MUTED));
@@ -777,7 +777,7 @@ impl App {
                         ui.end_row();
                         ui.label(RichText::new("Colour").color(MUTED));
                         ui.horizontal(|ui| {
-                            for hex in ["#d4895f", "#10a37f", "#4f8cff", "#a78bfa", "#f59e0b", "#22d3ee", "#f472b6", "#e5e7eb"] {
+                            for hex in localapi::config::LILAC_SWATCHES {
                                 let c = parse_hex(hex);
                                 let (r, resp) = ui.allocate_exact_size(vec2(22.0, 22.0), Sense::click());
                                 ui.painter().circle_filled(r.center(), 8.0, c);
@@ -988,7 +988,7 @@ impl App {
             ui.vertical(|ui| {
                 ui.set_width(chat_w);
                 egui::Frame::default()
-                    .fill(alpha(Color32::from_rgb(13, 16, 25), 0.85))
+                    .fill(alpha(theme::SUNKEN, 0.85))
                     .corner_radius(CornerRadius::same(14))
                     .stroke(Stroke::new(1.0f32, LINE))
                     .inner_margin(Margin::same(14))
@@ -1228,7 +1228,7 @@ impl App {
         ui.add_space(6.0);
         let logs = self.engine.logs();
         let filter = self.log_filter.to_ascii_lowercase();
-        egui::Frame::default().fill(Color32::from_rgb(12, 14, 22)).corner_radius(CornerRadius::same(12)).stroke(Stroke::new(1.0f32, LINE)).inner_margin(Margin::same(12)).show(ui, |ui| {
+        egui::Frame::default().fill(theme::SUNKEN).corner_radius(CornerRadius::same(12)).stroke(Stroke::new(1.0f32, LINE)).inner_margin(Margin::same(12)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             let now = localapi::now_millis();
             let mut shown = 0;
@@ -1370,7 +1370,7 @@ impl App {
             let cmd = format!("tailscale {}", localapi::tailscale::serve_args(self.edit.port, self.edit.tailscale_https_port, true).join(" "));
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Same as running").small().color(MUTED));
-                egui::Frame::default().fill(Color32::from_rgb(12, 14, 22)).corner_radius(CornerRadius::same(8)).inner_margin(Margin::symmetric(12, 6)).show(ui, |ui| mono(ui, &cmd, CYAN));
+                egui::Frame::default().fill(theme::SUNKEN).corner_radius(CornerRadius::same(8)).inner_margin(Margin::symmetric(12, 6)).show(ui, |ui| mono(ui, &cmd, CYAN));
                 if ui.small_button("Copy").clicked() {
                     ui.ctx().copy_text(cmd.clone());
                 }
@@ -1524,8 +1524,9 @@ fn draw_item(ui: &mut Ui, it: &ChatItem, now: f64, t: f32) -> Option<String> {
                 ui.horizontal_top(|ui| {
                     let (r, _) = ui.allocate_exact_size(vec2(34.0, 34.0), Sense::hover());
                     fx::glow(ui.painter(), r.center(), 22.0, *color, 0.6);
-                    ui.painter().circle_filled(r.center(), 14.0, theme::mix(*color, BG, 0.35));
-                    ui.painter().text(r.center(), Align2::CENTER_CENTER, name.chars().next().unwrap_or('?').to_string(), egui::FontId::proportional(14.0), Color32::WHITE);
+                    ui.painter().circle_filled(r.center(), 14.0, theme::mix(*color, BG, 0.78));
+                    ui.painter().circle_stroke(r.center(), 14.0, Stroke::new(1.0f32, alpha(*color, 0.6)));
+                    ui.painter().text(r.center(), Align2::CENTER_CENTER, name.chars().next().unwrap_or('?').to_string(), egui::FontId::proportional(14.0), *color);
                     egui::Frame::default()
                         .fill(theme::mix(CARD, *color, 0.06))
                         .stroke(Stroke::new(1.0f32, alpha(*color, 0.35)))

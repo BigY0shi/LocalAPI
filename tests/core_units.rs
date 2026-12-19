@@ -161,3 +161,20 @@ fn config_ids_are_unique_and_url_safe() {
     c.save_to(&p).unwrap();
     assert_eq!(localapi::config::Config::load_from(&p), c);
 }
+
+#[test]
+fn old_agent_colours_move_to_the_lilac_palette() {
+    use localapi::config::{Config, EndpointConfig, LILAC_SWATCHES};
+    let mut c = Config::default();
+    c.endpoints = vec![
+        EndpointConfig { id: "claude".into(), color: "#d4895f".into(), ..Default::default() },
+        EndpointConfig { id: "codex".into(), color: "#10A37F".into(), ..Default::default() },
+        EndpointConfig { id: "mine".into(), color: "#123456".into(), ..Default::default() },
+    ];
+    c.normalize();
+    assert_eq!(c.endpoints[0].color, "#CDBBFF");
+    assert_eq!(c.endpoints[1].color, "#B5A3F2");
+    assert_eq!(c.endpoints[2].color, "#123456", "a colour someone picked is kept");
+    assert!(LILAC_SWATCHES.iter().all(|h| h.len() == 7 && h.starts_with('#')));
+    assert_eq!(EndpointConfig::default().color, "#A592E8");
+}

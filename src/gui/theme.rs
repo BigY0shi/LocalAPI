@@ -1,23 +1,33 @@
-//! Colours and the dark look: greys, charcoals, deep blues and purples.
+//! Colours and the dark look: the lilac palette. Charcoal background (#171717), #1F1F1F
+//! surfaces, #EDEDED text, and pastel purples of different depths for live, ready and hairlines.
+//! Warnings and errors keep a soft amber and rose so problems still stand out.
 
 use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Visuals};
 
-pub const BG: Color32 = Color32::from_rgb(11, 13, 19);
-pub const BG2: Color32 = Color32::from_rgb(15, 18, 27);
-pub const PANEL: Color32 = Color32::from_rgb(19, 23, 34);
-pub const CARD: Color32 = Color32::from_rgb(24, 29, 43);
-pub const CARD_HI: Color32 = Color32::from_rgb(31, 37, 56);
-pub const LINE: Color32 = Color32::from_rgb(40, 47, 70);
-pub const TEXT: Color32 = Color32::from_rgb(228, 232, 243);
-pub const MUTED: Color32 = Color32::from_rgb(134, 144, 168);
-pub const FAINT: Color32 = Color32::from_rgb(86, 95, 120);
-pub const BLUE: Color32 = Color32::from_rgb(86, 125, 255);
-pub const INDIGO: Color32 = Color32::from_rgb(112, 102, 246);
-pub const PURPLE: Color32 = Color32::from_rgb(150, 96, 246);
-pub const CYAN: Color32 = Color32::from_rgb(56, 200, 236);
-pub const GREEN: Color32 = Color32::from_rgb(52, 211, 153);
-pub const AMBER: Color32 = Color32::from_rgb(251, 191, 36);
-pub const RED: Color32 = Color32::from_rgb(248, 113, 113);
+pub const BG: Color32 = Color32::from_rgb(0x17, 0x17, 0x17);
+pub const BG2: Color32 = Color32::from_rgb(0x1B, 0x1B, 0x1B);
+pub const PANEL: Color32 = Color32::from_rgb(0x1F, 0x1F, 0x1F);
+pub const CARD: Color32 = Color32::from_rgb(0x1F, 0x1F, 0x1F);
+pub const CARD_HI: Color32 = Color32::from_rgb(0x28, 0x26, 0x2F);
+/// Hairline: the deepest purple.
+pub const LINE: Color32 = Color32::from_rgb(0x3D, 0x35, 0x52);
+pub const TEXT: Color32 = Color32::from_rgb(0xED, 0xED, 0xED);
+pub const MUTED: Color32 = Color32::from_rgb(0x9D, 0x99, 0xA9);
+pub const FAINT: Color32 = Color32::from_rgb(0x62, 0x5D, 0x6E);
+pub const BLUE: Color32 = Color32::from_rgb(0xB5, 0xA3, 0xF2);
+/// Ready: the middle purple.
+pub const INDIGO: Color32 = Color32::from_rgb(0xA5, 0x92, 0xE8);
+/// Live: the lightest purple.
+pub const PURPLE: Color32 = Color32::from_rgb(0xCD, 0xBB, 0xFF);
+pub const CYAN: Color32 = Color32::from_rgb(0xDE, 0xD3, 0xFF);
+/// "Running / OK" uses the live purple.
+pub const GREEN: Color32 = Color32::from_rgb(0xCD, 0xBB, 0xFF);
+pub const AMBER: Color32 = Color32::from_rgb(0xF2, 0xD2, 0x9B);
+pub const RED: Color32 = Color32::from_rgb(0xF2, 0xA7, 0xB5);
+/// Dark sunken fill for code, URLs and inputs.
+pub const SUNKEN: Color32 = Color32::from_rgb(0x13, 0x13, 0x13);
+/// Text on the lilac primary button.
+pub const ON_ACCENT: Color32 = Color32::from_rgb(0x17, 0x17, 0x17);
 
 pub fn alpha(c: Color32, a: f32) -> Color32 {
     let [r, g, b, _] = c.to_array();
@@ -46,11 +56,11 @@ pub fn apply(ctx: &egui::Context) {
     let mut v = Visuals::dark();
     v.panel_fill = BG;
     v.window_fill = PANEL;
-    v.extreme_bg_color = Color32::from_rgb(13, 16, 24);
+    v.extreme_bg_color = SUNKEN;
     v.faint_bg_color = CARD;
-    v.code_bg_color = Color32::from_rgb(16, 19, 29);
+    v.code_bg_color = SUNKEN;
     v.hyperlink_color = CYAN;
-    v.selection.bg_fill = alpha(INDIGO, 0.55);
+    v.selection.bg_fill = alpha(INDIGO, 0.40);
     v.selection.stroke = Stroke::new(1.0f32, TEXT);
     v.window_stroke = Stroke::new(1.0f32, LINE);
     v.window_corner_radius = CornerRadius::same(14);
@@ -66,13 +76,13 @@ pub fn apply(ctx: &egui::Context) {
     v.widgets.inactive.bg_stroke = Stroke::new(1.0f32, LINE);
     v.widgets.inactive.fg_stroke = Stroke::new(1.0f32, TEXT);
     v.widgets.inactive.corner_radius = r;
-    v.widgets.hovered.bg_fill = Color32::from_rgb(40, 47, 72);
-    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(40, 47, 72);
+    v.widgets.hovered.bg_fill = Color32::from_rgb(0x30, 0x2C, 0x3C);
+    v.widgets.hovered.weak_bg_fill = Color32::from_rgb(0x30, 0x2C, 0x3C);
     v.widgets.hovered.bg_stroke = Stroke::new(1.0f32, alpha(INDIGO, 0.8));
     v.widgets.hovered.fg_stroke = Stroke::new(1.0f32, TEXT);
     v.widgets.hovered.corner_radius = r;
-    v.widgets.active.bg_fill = Color32::from_rgb(52, 58, 96);
-    v.widgets.active.weak_bg_fill = Color32::from_rgb(52, 58, 96);
+    v.widgets.active.bg_fill = Color32::from_rgb(0x3D, 0x35, 0x52);
+    v.widgets.active.weak_bg_fill = Color32::from_rgb(0x3D, 0x35, 0x52);
     v.widgets.active.bg_stroke = Stroke::new(1.0f32, PURPLE);
     v.widgets.active.fg_stroke = Stroke::new(1.0f32, TEXT);
     v.widgets.active.corner_radius = r;
