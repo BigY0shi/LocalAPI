@@ -8,8 +8,8 @@ Use your AI subscriptions (Claude Code, Codex, Gemini, Qwen, OpenCode, Copilot C
 
 LocalAPI scans your computer for AI command-line agents, gives each one its own endpoint, and talks to it through a **live, long-running session**, not a fresh headless run per request. Each agent keeps its own memory files, skills and session history.
 
-https://github.com/BigY0shi/LocalAPI/raw/main/docs/media/localapi-showcase.mp4
-
+[https://github.com/BigY0shi/LocalAPI/raw/main/docs/media/localapi-showcase.mp4
+](https://github.com/user-attachments/assets/e38f95fe-0f46-433b-8bf3-4dda593d6d9b)
 ![LocalAPI](docs/media/localapi-poster.jpg)
 
 ## Download
