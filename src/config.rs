@@ -174,6 +174,11 @@ pub struct Config {
     /// Agents already offered an endpoint once, so newly supported ones are added automatically
     /// but ones you removed don't come back.
     pub offered_agents: Vec<String>,
+    /// Answer HTTPS as well as plain HTTP on the same port (on by default).
+    pub https: bool,
+    /// Your own certificate and key (PEM files). Empty = LocalAPI's local certificate.
+    pub tls_cert_file: String,
+    pub tls_key_file: String,
 }
 
 impl Default for Config {
@@ -193,6 +198,9 @@ impl Default for Config {
             mastermind_receipts_in_text: true,
             tailscale_https_port: 8443,
             offered_agents: vec![],
+            https: true,
+            tls_cert_file: String::new(),
+            tls_key_file: String::new(),
         }
     }
 }
@@ -236,9 +244,23 @@ impl Config {
         self.endpoints.iter().find(|e| e.id.eq_ignore_ascii_case(id))
     }
 
+    /// The main address: https:// when HTTPS is on.
     pub fn base_url(&self) -> String {
-        let host = if self.host == "0.0.0.0" { "127.0.0.1" } else { &self.host };
-        format!("http://{}:{}", host, self.port)
+        if self.https {
+            self.url_with("https")
+        } else {
+            self.http_url()
+        }
+    }
+
+    /// The plain http:// address (always answered on the same port).
+    pub fn http_url(&self) -> String {
+        self.url_with("http")
+    }
+
+    fn url_with(&self, scheme: &str) -> String {
+        let host = if self.host == "0.0.0.0" || self.host.is_empty() { "127.0.0.1" } else { &self.host };
+        format!("{scheme}://{}:{}", host, self.port)
     }
 
     /// Give every endpoint a unique, URL-safe id.

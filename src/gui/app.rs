@@ -109,6 +109,9 @@ pub struct App {
     pub toasts: Vec<Toast>,
     pub mm: MmView,
     pub show_keys: bool,
+    /// The answer from "Trust on this PC", which waits on Windows' own confirmation.
+    pub trust_job: Arc<std::sync::Mutex<Option<Result<String, String>>>>,
+    pub trust_running: bool,
     pub log_filter: String,
     pub screenshot: Option<PathBuf>,
     pub frame: u64,
@@ -153,6 +156,8 @@ impl App {
                 show_audit: true,
             },
             show_keys: false,
+            trust_job: Default::default(),
+            trust_running: false,
             log_filter: String::new(),
             screenshot,
             frame: 0,
@@ -213,6 +218,7 @@ impl App {
     pub fn stop_server(&mut self) {
         if let Some(s) = self.server.take() {
             s.stop();
+            *self.engine.https.lock().unwrap() = None;
             self.engine.log("info", "server", "Stopped");
         }
     }
@@ -221,10 +227,16 @@ impl App {
         match &self.server {
             Some(s) => {
                 let host = if s.addr.ip().is_unspecified() { "127.0.0.1".to_string() } else { s.addr.ip().to_string() };
-                format!("http://{}:{}", host, s.addr.port())
+                let scheme = if s.tls.is_some() { "https" } else { "http" };
+                format!("{scheme}://{}:{}", host, s.addr.port())
             }
             None => self.engine.config().base_url(),
         }
+    }
+
+    /// The plain http:// address, answered on the same port for tools that can't use HTTPS.
+    pub fn http_url(&self) -> String {
+        self.base_url().replacen("https://", "http://", 1)
     }
 
     pub fn load_selected(&mut self) {
@@ -246,7 +258,11 @@ impl App {
                 self.dirty = false;
                 self.load_selected();
                 self.toast("Saved and applied", GREEN);
-                if (before.host != self.edit.host || before.port != self.edit.port) && self.server.is_some() {
+                let moved = before.host != self.edit.host || before.port != self.edit.port;
+                let tls_changed = before.https != self.edit.https
+                    || before.tls_cert_file != self.edit.tls_cert_file
+                    || before.tls_key_file != self.edit.tls_key_file;
+                if (moved || tls_changed) && self.server.is_some() {
                     self.stop_server();
                     self.start_server();
                     self.toast(format!("Server moved to {}", self.base_url()), CYAN);

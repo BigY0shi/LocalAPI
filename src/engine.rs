@@ -171,6 +171,8 @@ pub struct Engine {
     pub config_version: AtomicU64,
     rooms: Mutex<BTreeMap<String, Workspace>>,
     last_req: Mutex<HashMap<String, ChatRequest>>,
+    /// The running server's HTTPS certificate (None: plain HTTP only).
+    pub https: Mutex<Option<crate::tls::HttpsInfo>>,
 }
 
 impl Engine {
@@ -193,7 +195,18 @@ impl Engine {
             config_version: AtomicU64::new(1),
             rooms: Mutex::new(BTreeMap::new()),
             last_req: Mutex::new(HashMap::new()),
+            https: Mutex::new(None),
         })
+    }
+
+    /// The main address: https:// while the server answers HTTPS, else http://.
+    pub fn base_url(&self) -> String {
+        let cfg = self.config();
+        if cfg.https && self.https.lock().unwrap().is_some() {
+            cfg.base_url()
+        } else {
+            cfg.http_url()
+        }
     }
 
     pub fn config(&self) -> Config {
@@ -987,7 +1000,9 @@ Never grade or score your own answers: only other models review them.",
             "version": env!("CARGO_PKG_VERSION"),
             "uptime_secs": self.uptime_secs(),
             "total_requests": self.total_requests.load(Ordering::Relaxed),
-            "base_url": cfg.base_url(),
+            "base_url": self.base_url(),
+            "http_url": cfg.http_url(),
+            "https": self.https.lock().unwrap().clone(),
             "config": cfg,
             "backends": backends,
             "scan": scan,

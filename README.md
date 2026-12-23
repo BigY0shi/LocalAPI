@@ -18,7 +18,7 @@ Grab `LocalAPI-<version>-windows-x64.zip` from [Releases](https://github.com/Big
 
 ## Features
 
-- **One endpoint per agent**: `http://127.0.0.1:4141/<agent>/v1`. Every endpoint answers both formats: `/v1/chat/completions` (OpenAI) and `/v1/messages` (Anthropic), with streaming and tool calls.
+- **One endpoint per agent**: `https://127.0.0.1:4141/<agent>/v1` (plain `http://` works on the same port). Every endpoint answers both formats: `/v1/chat/completions` (OpenAI) and `/v1/messages` (Anthropic), with streaming and tool calls.
 - **Live sessions**: Claude Code over `stream-json`; ACP agents (Gemini, Qwen, OpenCode, Copilot, Antigravity `agy`, Hermes, and Codex through the `codex-acp` adapter) over JSON-RPC; and local servers over their own OpenAI API. Follow-up requests go to the same process; you can start new, continue the last, or resume a saved session.
 - **Mastermind**: `/mastermind/v1` (or model `mastermind`): every model in the room answers, `@name` singles one out, and models can reply to each other. Each workspace has:
   - consent you give per workspace, with an audit trail;
@@ -27,6 +27,7 @@ Grab `LocalAPI-<version>-windows-x64.zip` from [Releases](https://github.com/Big
   - a risk gate that runs on your computer, masks secrets and e-mails, and blocks injections and destructive commands.
 - **Quick switches**: turn any endpoint on or off, and choose which models sit in the Mastermind room, straight from the main page, the room, or the status page.
 - **Native Windows app** (Rust + egui) and a **web control panel** at `/`: routing, API style, tokens, sign-ins, status and logs, with a dark, animated interface.
+- **HTTPS**: the same port answers HTTPS and plain HTTP. LocalAPI makes its own certificate on first start, or uses yours. See [HTTPS](#https).
 - **Tailscale switch** on the main page: shares LocalAPI privately with your own devices on its own HTTPS port (8443 by default), leaving anything else you already share untouched.
 - **Keys**: an optional API key (Bearer or `x-api-key`), per-endpoint keys, and an admin key for the control panel. Without an admin key, the panel opens only on the computer itself; requests forwarded through Tailscale or a proxy count as other devices.
 
@@ -43,6 +44,25 @@ reply = client.chat.completions.create(
 print(reply.choices[0].message.content)
 ```
 
+Plain `http://127.0.0.1:4141/codex/v1` works too, with no certificate setup.
+
+## HTTPS
+
+LocalAPI answers **HTTPS and plain HTTP on the same port**: `https://127.0.0.1:4141` and `http://127.0.0.1:4141` both work.
+
+On first start it creates a small certificate authority on your computer, kept in `%APPDATA%\LocalAPI\tls\`, and uses it to sign a certificate for `localhost`, `127.0.0.1`, `::1` and your computer's name. Restarts reuse that authority, and the server certificate renews itself before it expires. Name constraints limit the authority to local and private names and addresses (`localhost`, `.local`, `.lan`, `.home.arpa`, `.internal`, `.ts.net`, and loopback, private, Tailscale and private IPv6 ranges). So even a copied key can't vouch for a public website. The private keys never leave that folder.
+
+To make apps trust it:
+
+- **Windows apps and browsers**: Settings → HTTPS → **Trust on this PC**. Windows asks you to confirm, then adds the certificate for your account only. This is the same as running `certutil -user -addstore Root "%APPDATA%\LocalAPI\tls\localapi-ca.pem"`.
+- **Python**: `openai`, `anthropic` and `httpx` read `SSL_CERT_FILE`, and `requests` reads `REQUESTS_CA_BUNDLE`. Point it at `%APPDATA%\LocalAPI\tls\localapi-ca.pem`.
+- **Node**: set `NODE_EXTRA_CA_CERTS` to that same file.
+- **curl on Windows**: `curl --ssl-no-revoke --cacert "%APPDATA%\LocalAPI\tls\localapi-ca.pem" https://localhost:4141/health`. Windows' curl wants revocation details that local certificates don't have.
+
+You can use your own certificate instead: set its PEM file and key file in Settings → HTTPS (`tls_cert_file` and `tls_key_file` in `config.json`). To answer plain HTTP only, switch HTTPS off (`"https": false`).
+
+Over Tailscale, sharing already uses Tailscale's own trusted certificate (`https://your-pc.your-tailnet.ts.net:8443`), so other devices need no setup.
+
 ## Build from source
 
 Needs [Rust](https://rustup.rs) 1.81 or newer.
@@ -53,7 +73,7 @@ target/release/localapi            # the app
 target/release/localapi --serve    # headless server only (add --port 4141 to choose the port)
 ```
 
-Settings are kept in `%APPDATA%\LocalAPI\config.json` (override with `LOCALAPI_CONFIG`).
+Settings are kept in `%APPDATA%\LocalAPI\config.json` (override with `LOCALAPI_CONFIG`). Certificates are kept in `tls\` beside it (override with `LOCALAPI_TLS_DIR`).
 
 ## Tests
 

@@ -256,6 +256,15 @@ label.f{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center
     <label class="f">Port<input type="number" id="s-port" min="1" max="65535"></label>
     <p class="ep-sub">A new address or port takes effect when LocalAPI restarts its server (Settings in the app, or restart LocalAPI).</p>
   </div>
+  <h2>HTTPS</h2>
+  <div class="card">
+    <div class="row" style="margin:0 0 8px"><div class="toggle" id="s-https"></div><div>Answer HTTPS <span class="ep-sub" id="https-state"></span><div class="ep-sub">Encrypted connections on the same port; plain http:// keeps working for tools that can't use a local certificate.</div></div></div>
+    <div id="https-urls"></div>
+    <div id="https-cert"></div>
+    <label class="f">Your own certificate file (optional)<input type="text" id="s-tlscert" class="mono" placeholder="empty: LocalAPI makes its own"></label>
+    <label class="f">Its key file<input type="text" id="s-tlskey" class="mono" placeholder="empty: LocalAPI makes its own"></label>
+    <p class="ep-sub">HTTPS changes take effect when LocalAPI restarts its server.</p>
+  </div>
   <h2>Keys</h2>
   <div class="card">
     <label class="f">API key<div class="row" style="flex-wrap:nowrap"><input type="password" id="s-api" placeholder="none (open)"><button class="btn" onclick="genKey('s-api')">Generate</button></div></label>
@@ -409,10 +418,24 @@ function renderSettings(){
   const c=S.config,a=document.activeElement;if(a&&a.closest&&a.closest("#p-settings"))return;
   $("s-host").value=c.host==="127.0.0.1"||c.host==="localhost"?"127.0.0.1":"0.0.0.0";$("s-port").value=c.port;$("s-api").value=c.api_token;$("s-admin").value=c.admin_token;$("s-mmstyle").value=c.mastermind_style;
   [["s-mm","mastermind_enabled"],["s-shared","mastermind_shared_context"],["s-receipts","mastermind_receipts_in_text"]].forEach(([id,k])=>{const t=$(id);t.classList.toggle("on",!!c[k]);t.onclick=()=>t.classList.toggle("on")});
+  renderHttps();
   $("s-tsport").value=c.tailscale_https_port;const tc=`tailscale serve --bg --https=${c.tailscale_https_port} http://127.0.0.1:${c.port}`;$("tscmd").innerHTML=esc(tc)+" <small>Copy</small>";$("tscmd").onclick=()=>copy(tc);
 }
+function renderHttps(){
+  const c=S.config,h=S.https,t=$("s-https");t.classList.toggle("on",!!c.https);t.onclick=()=>t.classList.toggle("on");
+  $("s-tlscert").value=c.tls_cert_file||"";$("s-tlskey").value=c.tls_key_file||"";
+  $("https-state").textContent=h?"· on":(c.https?"· not running yet (restart the server)":"· off");
+  const u=$("https-urls");u.innerHTML="";
+  if(h){[["Encrypted",S.base_url],["Plain",S.http_url]].forEach(([l,v])=>{const d=document.createElement("div");d.className="row";d.style.margin="4px 0";d.innerHTML=`<span class="ep-sub" style="width:80px">${l}</span><span class="url mono" title="Copy">${esc(v)} <small>Copy</small></span>`;d.querySelector(".url").onclick=()=>copy(v);u.appendChild(d)})}
+  const k=$("https-cert");k.innerHTML="";if(!h)return;
+  let html=h.names&&h.names.length?`<p class="ep-sub">Certificate covers <span class="mono">${esc(h.names.join(", "))}</span></p>`:"";
+  if(h.ca_file){html+=`<p class="ep-sub">Certificate to trust: <span class="mono">${esc(h.ca_file)}</span></p><div class="row" style="gap:8px;margin:6px 0"><button class="btn" id="https-dl">Download certificate</button><button class="btn primary" id="https-trust">Trust on this PC</button></div><p class="ep-sub">Windows asks you to confirm. It's made on this PC and only vouches for local and private addresses. Python and Node don't read Windows' list: point SSL_CERT_FILE (Python) or NODE_EXTRA_CA_CERTS (Node) at the file.</p>`}
+  else html+=`<p class="ep-sub">Using your certificate <span class="mono">${esc(h.cert_file)}</span></p>`;
+  k.innerHTML=html;const dl=$("https-dl");if(dl)dl.onclick=async()=>{const hd={};const ak=localStorage.getItem("la-admin");if(ak)hd["x-admin-token"]=ak;try{const r=await fetch("/admin/api/certificate",{headers:hd});if(!r.ok)throw new Error("Error "+r.status);const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download="localapi-ca.pem";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}catch(e){toast(e.message,"var(--red)")}};
+  const b=$("https-trust");if(b)b.onclick=async()=>{b.disabled=true;toast("Windows will ask you to confirm");try{const r=await api("certificate/trust",{});toast(r.note||"Trusted","var(--green)")}catch(e){toast(e.message,"var(--red)")}b.disabled=false};
+}
 function genKey(id){$(id).value="la-"+rnd();$(id).type="text"}
-async function saveSettings(){const c=JSON.parse(JSON.stringify(S.config));c.host=$("s-host").value;c.port=+$("s-port").value||c.port;c.api_token=$("s-api").value.trim();const oldAdmin=c.admin_token;c.admin_token=$("s-admin").value.trim();c.mastermind_style=$("s-mmstyle").value;c.tailscale_https_port=+$("s-tsport").value||c.tailscale_https_port;c.mastermind_enabled=$("s-mm").classList.contains("on");c.mastermind_shared_context=$("s-shared").classList.contains("on");c.mastermind_receipts_in_text=$("s-receipts").classList.contains("on");
+async function saveSettings(){const c=JSON.parse(JSON.stringify(S.config));c.host=$("s-host").value;c.port=+$("s-port").value||c.port;c.api_token=$("s-api").value.trim();const oldAdmin=c.admin_token;c.admin_token=$("s-admin").value.trim();c.mastermind_style=$("s-mmstyle").value;c.tailscale_https_port=+$("s-tsport").value||c.tailscale_https_port;c.mastermind_enabled=$("s-mm").classList.contains("on");c.mastermind_shared_context=$("s-shared").classList.contains("on");c.mastermind_receipts_in_text=$("s-receipts").classList.contains("on");c.https=$("s-https").classList.contains("on");c.tls_cert_file=$("s-tlscert").value.trim();c.tls_key_file=$("s-tlskey").value.trim();
   try{await api("config",c);if(c.admin_token&&c.admin_token!==oldAdmin)localStorage.setItem("la-admin",c.admin_token);toast("Settings saved","var(--green)");document.activeElement?.blur();refresh()}catch(e){toast(e.message,"var(--red)")}}
 
 /* ---------- mastermind ---------- */

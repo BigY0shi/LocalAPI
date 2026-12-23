@@ -9,7 +9,17 @@ pub fn fake_bin() -> String {
     env!("CARGO_BIN_EXE_localapi-fake-agent").to_string()
 }
 
+/// Keep test certificates in a test folder, never the real settings folder.
+pub fn isolate_tls() {
+    static ONCE: std::sync::Once = std::sync::Once::new();
+    ONCE.call_once(|| {
+        let d = std::env::temp_dir().join(format!("localapi-test-tls-{}", std::process::id()));
+        std::env::set_var("LOCALAPI_TLS_DIR", d);
+    });
+}
+
 pub fn temp_dir(tag: &str) -> PathBuf {
+    isolate_tls();
     let d = std::env::temp_dir().join(format!("localapi-test-{tag}-{}", localapi::short_id("")));
     std::fs::create_dir_all(&d).unwrap();
     d
@@ -33,6 +43,7 @@ pub fn fake_endpoint(id: &str, name: &str, protocol: &str, spawnlog: &PathBuf) -
 }
 
 pub fn engine_with(endpoints: Vec<EndpointConfig>) -> Arc<Engine> {
+    isolate_tls();
     let cfg = Config { endpoints, ..Config::default() };
     Engine::new(cfg)
 }

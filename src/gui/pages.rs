@@ -64,6 +64,140 @@ fn new_key() -> String {
 }
 
 impl App {
+    // ------------------------------------------------------------ Settings: HTTPS
+    /// HTTPS on/off, the addresses, the certificate and "Trust on this PC". Returns whether settings changed.
+    fn https_card(&mut self, ui: &mut Ui, t: f32) -> bool {
+        let mut changed = false;
+        let done = self.trust_job.lock().unwrap().take();
+        if let Some(r) = done {
+            self.trust_running = false;
+            match r {
+                Ok(note) => self.toast(note, GREEN),
+                Err(e) => self.toast(e, RED),
+            }
+        }
+        let info = self.engine.https.lock().unwrap().clone();
+        let live = self.server.as_ref().map(|s| s.tls.is_some()).unwrap_or(false);
+        let accent = if live { GREEN } else { AMBER };
+        let mut copy: Option<String> = None;
+        let mut trust: Option<String> = None;
+        card_frame(accent).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("HTTPS").size(17.0).strong().color(TEXT));
+                let (tag, c) = if live {
+                    ("On", GREEN)
+                } else if self.server.is_none() {
+                    ("Server stopped", FAINT)
+                } else if self.edit.https {
+                    ("Couldn't start, see Activity", RED)
+                } else {
+                    ("Off", FAINT)
+                };
+                ui.label(RichText::new(tag).small().color(c));
+            });
+            ui.label(
+                RichText::new("Apps can talk to LocalAPI over an encrypted connection. Plain http:// keeps working on the same port for tools that can't use a local certificate.")
+                    .small()
+                    .color(MUTED),
+            );
+            ui.add_space(6.0);
+            changed |= fx::toggle_row(ui, &mut self.edit.https, "Answer HTTPS", "Applies when you save");
+            if live {
+                let https = self.base_url();
+                let http = self.http_url();
+                egui::Grid::new("https-urls").num_columns(3).spacing([12.0, 6.0]).show(ui, |ui| {
+                    for (label, u, c) in [("Encrypted", &https, CYAN), ("Plain", &http, MUTED)] {
+                        ui.label(RichText::new(label).small().color(MUTED));
+                        egui::Frame::default().fill(theme::SUNKEN).corner_radius(CornerRadius::same(8)).inner_margin(Margin::symmetric(12, 5)).show(ui, |ui| mono(ui, u, c));
+                        if ui.small_button("Copy").clicked() {
+                            copy = Some(u.to_string());
+                        }
+                        ui.end_row();
+                    }
+                });
+            }
+            if let Some(h) = &info {
+                ui.add_space(6.0);
+                if !h.names.is_empty() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("Certificate covers").small().color(MUTED));
+                        mono(ui, &h.names.join(", "), TEXT);
+                    });
+                }
+                if let Some(ca) = &h.ca_file {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("Certificate to trust").small().color(MUTED));
+                        mono(ui, ca, TEXT);
+                        if ui.small_button("Copy path").clicked() {
+                            copy = Some(ca.clone());
+                        }
+                        if ui.small_button("Open folder").clicked() {
+                            if let Some(d) = std::path::Path::new(ca).parent() {
+                                localapi::scanner::open_folder(d);
+                            }
+                        }
+                    });
+                    ui.add_space(4.0);
+                    ui.horizontal(|ui| {
+                        let label = if self.trust_running { "Waiting for Windows…" } else { "Trust on this PC" };
+                        if fx::primary_button(ui, label, t).clicked() && !self.trust_running {
+                            trust = Some(ca.clone());
+                        }
+                        ui.label(
+                            RichText::new("Windows asks you to confirm. It's made on this PC and only vouches for local and private addresses.")
+                                .small()
+                                .color(MUTED),
+                        );
+                    });
+                    ui.label(
+                        RichText::new("Python and Node don't read Windows' list: point SSL_CERT_FILE (Python) or NODE_EXTRA_CA_CERTS (Node) at the file above.")
+                            .small()
+                            .color(FAINT),
+                    );
+                } else {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.label(RichText::new("Using your certificate").small().color(MUTED));
+                        mono(ui, &h.cert_file, TEXT);
+                    });
+                }
+            }
+            ui.add_space(8.0);
+            ui.label(RichText::new("Your own certificate (optional)").small().color(MUTED));
+            egui::Grid::new("own-cert").num_columns(2).spacing([12.0, 6.0]).show(ui, |ui| {
+                for (label, which) in [("Certificate file", 0), ("Key file", 1)] {
+                    ui.label(RichText::new(label).small().color(MUTED));
+                    let v = if which == 0 { &mut self.edit.tls_cert_file } else { &mut self.edit.tls_key_file };
+                    changed |= ui
+                        .add(TextEdit::singleline(v).hint_text("empty: LocalAPI makes its own").desired_width(420.0).font(egui::TextStyle::Monospace))
+                        .changed();
+                    ui.end_row();
+                }
+            });
+        });
+        if let Some(c) = copy {
+            ui.ctx().copy_text(c);
+            self.toast("Copied", CYAN);
+        }
+        if let Some(ca) = trust {
+            self.trust_running = true;
+            let job = self.trust_job.clone();
+            let engine = self.engine.clone();
+            let ctx = ui.ctx().clone();
+            std::thread::spawn(move || {
+                let r = localapi::tls::trust_on_this_pc(std::path::Path::new(&ca));
+                match &r {
+                    Ok(n) => engine.log("info", "server", n),
+                    Err(e) => engine.log("error", "server", e),
+                }
+                *job.lock().unwrap() = Some(r);
+                ctx.request_repaint();
+            });
+            self.toast("Windows will ask you to confirm", CYAN);
+        }
+        changed
+    }
+
     // ------------------------------------------------------------ Overview
     /// The overview's switch for sharing LocalAPI privately over Tailscale.
     fn tailscale_card(&mut self, ui: &mut Ui, t: f32) {
@@ -1323,6 +1457,9 @@ impl App {
         if start {
             self.start_server();
         }
+        ui.add_space(12.0);
+
+        changed |= self.https_card(ui, t);
         ui.add_space(12.0);
 
         card_frame(PURPLE).show(ui, |ui| {

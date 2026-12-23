@@ -1,13 +1,15 @@
 //! The HTTP side: OpenAI and Anthropic style endpoints (one per agent, plus
-//! Mastermind), the web control panel and its admin API.
+//! Mastermind), the web control panel and its admin API. One port answers both
+//! HTTPS and plain HTTP (see `tls`).
 
 use crate::config::{ApiStyle, Config};
 use crate::engine::{Backend, ChatOpts, Engine, MmAnswer, MmEvent, MmOutcome};
 use crate::http::{read_request, write_response, Request, Response, Sse};
 use crate::protocol::{self, ChatReply, ChatRequest, Msg};
+use crate::tls::{Conn, Tls};
 use serde_json::{json, Value};
 use std::collections::HashMap;
-use std::io::BufReader;
+use std::io::{BufReader, Write};
 use std::net::{SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -15,13 +17,26 @@ use std::time::Duration;
 
 pub struct ServerHandle {
     pub addr: SocketAddr,
+    /// The certificate HTTPS uses; None when HTTPS is off or could not start.
+    pub tls: Option<Arc<Tls>>,
     stop: Arc<AtomicBool>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 
 impl ServerHandle {
+    /// The main address: https:// when HTTPS is on.
     pub fn url(&self) -> String {
+        if self.tls.is_some() {
+            self.https_url()
+        } else {
+            self.http_url()
+        }
+    }
+    pub fn http_url(&self) -> String {
         format!("http://{}", self.addr)
+    }
+    pub fn https_url(&self) -> String {
+        format!("https://{}", self.addr)
     }
     pub fn stop(mut self) {
         self.shutdown();
@@ -46,16 +61,35 @@ pub fn start(engine: Arc<Engine>, host: &str, port: u16) -> std::io::Result<Serv
     let addr = listener.local_addr()?;
     let stop = Arc::new(AtomicBool::new(false));
     let stop2 = stop.clone();
-    engine.log("info", "server", &format!("Listening on http://{addr}"));
+    let cfg = engine.config();
+    let tls = if cfg.https {
+        match Tls::load(&cfg) {
+            Ok(t) => Some(Arc::new(t)),
+            Err(e) => {
+                engine.log("error", "server", &format!("HTTPS is off for now: {e}"));
+                None
+            }
+        }
+    } else {
+        None
+    };
+    if tls.is_some() {
+        engine.log("info", "server", &format!("Listening on https://{addr} (plain http:// works on the same port)"));
+    } else {
+        engine.log("info", "server", &format!("Listening on http://{addr}"));
+    }
+    *engine.https.lock().unwrap() = tls.as_ref().map(|t| t.info());
+    let tls2 = tls.clone();
     let thread = std::thread::spawn(move || {
         while !stop2.load(Ordering::Relaxed) {
             match listener.accept() {
                 Ok((s, peer)) => {
                     let e = engine.clone();
+                    let t = tls2.clone();
                     std::thread::spawn(move || {
                         let _ = s.set_nonblocking(false);
                         let _ = s.set_read_timeout(Some(Duration::from_secs(30)));
-                        handle(e, s, peer.ip().is_loopback());
+                        handle(e, s, peer.ip().is_loopback(), t);
                     });
                 }
                 Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => std::thread::sleep(Duration::from_millis(15)),
@@ -63,26 +97,33 @@ pub fn start(engine: Arc<Engine>, host: &str, port: u16) -> std::io::Result<Serv
             }
         }
     });
-    Ok(ServerHandle { addr, stop, thread: Some(thread) })
+    Ok(ServerHandle { addr, tls, stop, thread: Some(thread) })
 }
 
-fn handle(engine: Arc<Engine>, mut stream: TcpStream, loopback: bool) {
-    let Ok(clone) = stream.try_clone() else { return };
-    let mut reader = BufReader::new(clone);
+fn handle(engine: Arc<Engine>, tcp: TcpStream, loopback: bool, tls: Option<Arc<Tls>>) {
+    let Ok(conn) = Conn::accept(tcp, tls.as_deref()) else { return };
+    let mut reader = BufReader::new(conn);
     let req = match read_request(&mut reader, loopback) {
         Ok(Some(r)) => r,
         Ok(None) => return,
         Err(e) => {
-            let _ = write_response(&mut stream, &Response::json(400, &protocol::openai_error(&e.to_string(), "invalid_request_error")));
+            let conn = reader.get_mut();
+            // A failed TLS handshake (say, a program that doesn't trust the certificate) gets no reply.
+            if !conn.is_tls() || e.kind() != std::io::ErrorKind::InvalidData {
+                let _ = write_response(conn, &Response::json(400, &protocol::openai_error(&e.to_string(), "invalid_request_error")));
+            }
+            conn.close();
             return;
         }
     };
-    let _ = stream.set_read_timeout(None);
-    if let Some(resp) = route(&engine, &req, &mut stream) {
-        let _ = write_response(&mut stream, &resp);
+    // One request per connection (`Connection: close`), so nothing is left in the buffer.
+    let mut conn = reader.into_inner();
+    let _ = conn.tcp().set_read_timeout(None);
+    if let Some(resp) = route(&engine, &req, &mut conn) {
+        let _ = write_response(&mut conn, &resp);
     }
     // Close for real even if a started agent inherited a copy of the socket.
-    let _ = stream.shutdown(std::net::Shutdown::Both);
+    conn.close();
 }
 
 enum Target {
@@ -104,7 +145,7 @@ fn err(style: ApiStyle, status: u16, msg: &str) -> Response {
 }
 
 /// Returns None when the response was already streamed.
-pub fn route(engine: &Arc<Engine>, req: &Request, stream: &mut TcpStream) -> Option<Response> {
+pub fn route(engine: &Arc<Engine>, req: &Request, stream: &mut (dyn Write + Send)) -> Option<Response> {
     if req.method == "OPTIONS" {
         return Some(Response::text(204, "text/plain", ""));
     }
@@ -172,7 +213,7 @@ fn chat_route(
     engine: &Arc<Engine>,
     cfg: &Config,
     req: &Request,
-    stream: &mut TcpStream,
+    stream: &mut (dyn Write + Send),
     style: ApiStyle,
     endpoint: Option<&str>,
 ) -> Option<Response> {
@@ -562,6 +603,32 @@ fn admin(engine: &Arc<Engine>, cfg: &Config, req: &Request, rest: &[&str]) -> Re
                     engine.log("warn", "tailscale", &e);
                     bad(&e)
                 }
+            }
+        }
+        ("GET", ["certificate"]) => {
+            let ca = engine.https.lock().unwrap().as_ref().and_then(|h| h.ca_file.clone());
+            match ca.and_then(|p| std::fs::read(p).ok()) {
+                Some(pem) => {
+                    let mut r = Response::text(200, "application/x-pem-file", pem);
+                    r.headers.push(("Content-Disposition".into(), "attachment; filename=\"localapi-ca.pem\"".into()));
+                    r
+                }
+                None => Response::json(404, &json!({ "error": "HTTPS uses your own certificate, or is off" })),
+            }
+        }
+        ("POST", ["certificate", "trust"]) => {
+            // Changes what this computer trusts, so only from this computer, and Windows asks first.
+            if !req.peer_loopback {
+                return Response::json(403, &json!({ "error": "Trust the certificate from the computer running LocalAPI" }));
+            }
+            let ca = engine.https.lock().unwrap().as_ref().and_then(|h| h.ca_file.clone());
+            let Some(ca) = ca else { return bad("HTTPS uses your own certificate, or is off") };
+            match crate::tls::trust_on_this_pc(std::path::Path::new(&ca)) {
+                Ok(note) => {
+                    engine.log("info", "server", &note);
+                    ok(json!({ "ok": true, "note": note }))
+                }
+                Err(e) => bad(&e),
             }
         }
         _ => Response::json(404, &json!({ "error": "Unknown admin call" })),

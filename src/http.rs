@@ -1,4 +1,4 @@
-//! A small HTTP/1.1 server and client on plain std sockets.
+//! A small HTTP/1.1 server and client on std sockets, with HTTPS through rustls.
 //! Enough for JSON APIs and server-sent events, with no async runtime.
 
 use std::io::{self, BufRead, BufReader, Read, Write};
@@ -43,7 +43,7 @@ impl Request {
     }
 }
 
-pub fn read_request(stream: &mut BufReader<TcpStream>, peer_loopback: bool) -> io::Result<Option<Request>> {
+pub fn read_request<R: BufRead>(stream: &mut R, peer_loopback: bool) -> io::Result<Option<Request>> {
     let mut line = String::new();
     if stream.read_line(&mut line)? == 0 {
         return Ok(None);
@@ -187,12 +187,12 @@ pub fn write_response(w: &mut impl Write, r: &Response) -> io::Result<()> {
 
 /// Server-sent events writer (the connection closes when it is dropped).
 pub struct Sse<'a> {
-    w: &'a mut TcpStream,
+    w: &'a mut (dyn Write + Send),
     pub broken: bool,
 }
 
 impl<'a> Sse<'a> {
-    pub fn start(w: &'a mut TcpStream) -> io::Result<Sse<'a>> {
+    pub fn start(w: &'a mut (dyn Write + Send)) -> io::Result<Sse<'a>> {
         let head = format!(
             "HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nCache-Control: no-cache\r\nConnection: close\r\n{CORS}\r\n"
         );
@@ -244,17 +244,38 @@ impl ClientResponse {
     }
 }
 
-/// Split `http://host:port/path` into (host:port, path). Only plain http.
+/// Split `http://host:port/path` or `https://...` into (host:port, path).
 pub fn split_url(url: &str) -> Result<(String, String), String> {
-    let rest = url
-        .strip_prefix("http://")
-        .ok_or_else(|| format!("Only http:// addresses are supported here: {url}"))?;
+    let (_, hostport, path) = parse_url(url)?;
+    Ok((hostport, path))
+}
+
+/// (uses TLS, host:port, path) for an http:// or https:// address.
+pub fn parse_url(url: &str) -> Result<(bool, String, String), String> {
+    let (tls, rest) = if let Some(r) = url.strip_prefix("http://") {
+        (false, r)
+    } else if let Some(r) = url.strip_prefix("https://") {
+        (true, r)
+    } else {
+        return Err(format!("Only http:// and https:// addresses are supported here: {url}"));
+    };
     let (hostport, path) = match rest.find('/') {
         Some(i) => (&rest[..i], &rest[i..]),
         None => (rest, "/"),
     };
-    let hostport = if hostport.contains(':') { hostport.to_string() } else { format!("{hostport}:80") };
-    Ok((hostport, path.to_string()))
+    let has_port = match hostport.rfind(']') {
+        Some(i) => hostport[i..].contains(':'),
+        None => hostport.contains(':'),
+    };
+    let hostport = if has_port { hostport.to_string() } else { format!("{hostport}:{}", if tls { 443 } else { 80 }) };
+    Ok((tls, hostport, path.to_string()))
+}
+
+fn host_only(hostport: &str) -> &str {
+    match hostport.rfind(':') {
+        Some(i) if !hostport[i..].contains(']') => &hostport[..i],
+        _ => hostport,
+    }
 }
 
 pub fn request(
@@ -264,14 +285,26 @@ pub fn request(
     body: Option<&[u8]>,
     timeout: Duration,
 ) -> Result<ClientResponse, String> {
-    let (hostport, path) = split_url(url)?;
+    let (tls, hostport, path) = parse_url(url)?;
     let addrs: Vec<_> = std::net::ToSocketAddrs::to_socket_addrs(&hostport)
         .map_err(|e| e.to_string())?
         .collect();
-    let addr = addrs.first().ok_or("Address not found")?;
-    let mut s = TcpStream::connect_timeout(addr, Duration::from_secs(5)).map_err(|e| e.to_string())?;
+    // `localhost` may resolve to ::1 and 127.0.0.1; use the first that answers.
+    let mut last = String::from("Address not found");
+    let mut conn = None;
+    for addr in &addrs {
+        match TcpStream::connect_timeout(addr, Duration::from_secs(5)) {
+            Ok(s) => {
+                conn = Some(s);
+                break;
+            }
+            Err(e) => last = e.to_string(),
+        }
+    }
+    let s = conn.ok_or(last)?;
     s.set_read_timeout(Some(timeout)).ok();
     s.set_write_timeout(Some(timeout)).ok();
+    let mut s: Box<dyn ReadWrite> = if tls { Box::new(crate::tls::connect(host_only(&hostport), s)?) } else { Box::new(s) };
     let body = body.unwrap_or(&[]);
     let mut head = format!("{method} {path} HTTP/1.1\r\nHost: {hostport}\r\nConnection: close\r\nContent-Length: {}\r\n", body.len());
     for (k, v) in headers {
@@ -280,10 +313,13 @@ pub fn request(
     head.push_str("\r\n");
     s.write_all(head.as_bytes()).map_err(|e| e.to_string())?;
     s.write_all(body).map_err(|e| e.to_string())?;
-    s.flush().ok();
+    s.flush().map_err(|e| e.to_string())?;
     let mut r = BufReader::new(s);
     read_response(&mut r)
 }
+
+trait ReadWrite: Read + Write {}
+impl<T: Read + Write> ReadWrite for T {}
 
 pub fn read_response<R: BufRead>(r: &mut R) -> Result<ClientResponse, String> {
     let mut status_line = String::new();

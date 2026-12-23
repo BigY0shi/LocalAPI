@@ -14,6 +14,7 @@ pub mod room;
 pub mod scanner;
 pub mod server;
 pub mod tailscale;
+pub mod tls;
 pub mod tools;
 
 /// The web control panel, served at `/`.

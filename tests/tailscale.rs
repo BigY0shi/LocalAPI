@@ -54,6 +54,8 @@ fn get(port: u16, extra: &str) -> String {
 
 #[test]
 fn requests_forwarded_by_tailscale_need_the_admin_key() {
+    // Certificates for the test go to a test folder, never the real settings folder.
+    std::env::set_var("LOCALAPI_TLS_DIR", std::env::temp_dir().join(format!("localapi-test-tls-{}", std::process::id())));
     let engine = localapi::engine::Engine::new(localapi::config::Config::default());
     let h = localapi::server::start(engine, "127.0.0.1", 0).unwrap();
     let port = h.addr.port();
