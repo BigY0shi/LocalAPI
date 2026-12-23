@@ -123,8 +123,8 @@ impl Default for EndpointConfig {
     }
 }
 
-/// Endpoint colours offered in the interface: pastel purples of different depths.
-pub const LILAC_SWATCHES: [&str; 8] = ["#CDBBFF", "#B5A3F2", "#DED3FF", "#C2B0FA", "#9F8FDB", "#D6C9FF", "#A592E8", "#E9E0FF"];
+/// Endpoint colours offered in the interface: pastel purples of different depths, plus the pastel mint.
+pub const LILAC_SWATCHES: [&str; 9] = ["#CDBBFF", "#B5A3F2", "#DED3FF", "#C2B0FA", "#9F8FDB", "#D6C9FF", "#A592E8", "#E9E0FF", "#A8DCC9"];
 
 /// The colourful defaults older versions gave each agent, and the lilac shade that replaces each.
 /// Colours someone picked themselves (anything not in this list) are kept.

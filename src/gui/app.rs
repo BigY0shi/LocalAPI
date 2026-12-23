@@ -257,7 +257,7 @@ impl App {
                 self.edit_version = self.engine.config_version.load(Ordering::Relaxed);
                 self.dirty = false;
                 self.load_selected();
-                self.toast("Saved and applied", GREEN);
+                self.toast("Saved and applied", MINT);
                 let moved = before.host != self.edit.host || before.port != self.edit.port;
                 let tls_changed = before.https != self.edit.https
                     || before.tls_cert_file != self.edit.tls_cert_file
@@ -292,7 +292,7 @@ impl App {
                     _ => format!("{} left the Mastermind room", e.name),
                 };
                 let on = enabled.or(in_mastermind).unwrap_or(true);
-                self.toast(msg, if on { GREEN } else { AMBER });
+                self.toast(msg, if on { MINT } else { AMBER });
             }
             Err(err) => self.toast(err, RED),
         }
@@ -419,7 +419,7 @@ impl App {
         let ts_done = self.ts_result.lock().unwrap().take();
         if let Some(r) = ts_done {
             match r {
-                Ok(true) => self.toast("Shared over Tailscale", GREEN),
+                Ok(true) => self.toast("Shared over Tailscale", MINT),
                 Ok(false) => self.toast("No longer shared over Tailscale", AMBER),
                 Err(e) => self.toast(e, RED),
             }

@@ -8,7 +8,7 @@
 :root{
   --bg:#171717;--bg2:#1b1b1b;--panel:#1f1f1f;--card:#1f1f1f;--card-hi:#28262f;--line:#3d3552;
   --text:#ededed;--muted:#9d99a9;--faint:#625d6e;
-  --blue:#b5a3f2;--indigo:#a592e8;--purple:#cdbbff;--cyan:#ded3ff;--green:#cdbbff;--amber:#f2d29b;--red:#f2a7b5;--on-accent:#171717;
+  --blue:#b5a3f2;--indigo:#a592e8;--purple:#cdbbff;--cyan:#ded3ff;--green:#cdbbff;--mint:#a8dcc9;--amber:#f2d29b;--red:#f2a7b5;--on-accent:#171717;
   --r:16px;--ease:cubic-bezier(.22,1,.36,1);
 }
 *{box-sizing:border-box}
@@ -89,7 +89,7 @@ label.f{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center
 .mesh b{position:absolute;left:21px;top:21px;width:14px;height:14px;border-radius:50%;background:var(--cyan);box-shadow:0 0 16px var(--cyan);transition:background .6s,box-shadow .6s}
 .mesh i{position:absolute;left:24px;top:24px;width:8px;height:8px;border-radius:50%;background:var(--muted);transition:background .6s}
 .mesh i:nth-child(1){transform:rotate(0deg) translateX(22px)}.mesh i:nth-child(2){transform:rotate(120deg) translateX(22px)}.mesh i:nth-child(3){transform:rotate(240deg) translateX(22px)}
-.ts.on .mesh b{background:var(--green);box-shadow:0 0 22px var(--green)}.ts.on .mesh i{background:var(--green);animation:pulse 1.6s ease-in-out infinite}
+.ts.on .mesh b{background:var(--mint);box-shadow:0 0 22px var(--mint)}.ts.on .mesh i{background:var(--mint);animation:pulse 1.6s ease-in-out infinite}
 .toggle.wait{pointer-events:none;opacity:.6;animation:pulse 1s infinite}
 /* tiles */
 .tiles{grid-template-columns:repeat(4,1fr);margin-top:18px}
@@ -207,7 +207,7 @@ label.f{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center
 <section class="page" id="p-agents">
   <div class="card row" style="justify-content:space-between">
     <div><h1>Agents on this PC</h1><p class="sub" style="margin:0 0 14px">LocalAPI looks for AI command-line agents and local model servers, and what each one carries: sign-in, memory files, skills and saved sessions.</p>
-      <div class="row"><button class="btn primary" id="scanbtn" onclick="scan()">Scan this computer</button><span class="pill" id="foundpill" style="color:var(--green)"></span></div></div>
+      <div class="row"><button class="btn primary" id="scanbtn" onclick="scan()">Scan this computer</button><span class="pill" id="foundpill" style="color:var(--mint)"></span></div></div>
     <div class="radar" id="radar"></div>
   </div>
   <div id="agents" style="margin-top:16px"></div>
@@ -292,7 +292,7 @@ label.f{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center
 "use strict";
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-const COLORS=["#CDBBFF","#B5A3F2","#DED3FF","#C2B0FA","#9F8FDB","#D6C9FF","#A592E8","#E9E0FF"];
+const COLORS=["#CDBBFF","#B5A3F2","#DED3FF","#C2B0FA","#9F8FDB","#D6C9FF","#A592E8","#E9E0FF","#A8DCC9"];
 const ICONS={
  overview:'<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.6"/><circle class="pulse" cx="12" cy="12" r="4" fill="currentColor"/>',
  agents:'<circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><g class="spin"><path d="M12 12 L12 4" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></g><circle cx="16" cy="9" r="1.6" fill="currentColor"/>',
@@ -348,16 +348,16 @@ function renderOverview(){
 }
 function renderAgents(){
   const sc=S.scan||[],found=sc.filter(d=>d.found);$("foundpill").textContent=found.length+" found";
-  const loginCol={LoggedIn:"var(--green)",NotLoggedIn:"var(--amber)",NotNeeded:"var(--faint)",Unknown:"var(--faint)"},loginTxt={LoggedIn:"Signed in",NotLoggedIn:"Not signed in",NotNeeded:"No sign-in needed",Unknown:"Sign-in unknown"};
+  const loginCol={LoggedIn:"var(--mint)",NotLoggedIn:"var(--amber)",NotNeeded:"var(--faint)",Unknown:"var(--faint)"},loginTxt={LoggedIn:"Signed in",NotLoggedIn:"Not signed in",NotNeeded:"No sign-in needed",Unknown:"Sign-in unknown"};
   $("agents").innerHTML=sc.map((d,i)=>{const col=d.suggested?.color||"#a592e8",has=S.config.endpoints.some(e=>e.id===d.id);return `<div class="card agent" style="animation-delay:${i*60}ms;opacity:${d.found?1:.55}">${cube(col)}<div><div class="row"><b style="font-size:16px">${esc(d.name)}</b><span class="pill" style="color:${col}">${esc(d.vendor)}</span><span class="pill" style="color:${d.found?"var(--green)":"var(--faint)"}">${d.found?"Installed":"Not found"}</span>${d.found?`<span class="pill" style="color:${loginCol[d.login]}">${loginTxt[d.login]||d.login}</span>`:""}</div>
   ${d.path?`<div class="mono ep-sub" style="margin-top:6px">${esc(d.path)}</div>`:""}
   <div class="row" style="margin-top:8px;gap:6px">${d.memory_files.map(m=>`<span class="pill" style="color:var(--purple)">Memory: ${esc(m)}</span>`).join("")}${d.skills?`<span class="pill" style="color:var(--blue)">${d.skills} skills / extensions</span>`:""}${d.sessions?`<span class="pill" style="color:var(--cyan)">${d.sessions} saved sessions</span>`:""}${d.found?`<span class="pill" style="color:var(--indigo)">${{ClaudeStream:"Live stream session",Acp:"Agent Client Protocol",OpenAiUpstream:"Local model server"}[d.suggested.driver]}</span>`:""}</div>
   ${d.notes.map(n=>`<div class="note">${esc(n)}</div>`).join("")}</div>
-  <div class="row">${d.found&&d.login==="NotLoggedIn"?`<button class="btn" onclick="login('${d.id}')">Sign in</button>`:""}${d.found?(has?`<span class="pill" style="color:var(--green)">Endpoint ready</span>`:`<button class="btn primary" onclick="importAgent('${d.id}')">Add endpoint</button>`):""}</div></div>`}).join("")||`<div class="card">Nothing scanned yet.</div>`;
+  <div class="row">${d.found&&d.login==="NotLoggedIn"?`<button class="btn" onclick="login('${d.id}')">Sign in</button>`:""}${d.found?(has?`<span class="pill" style="color:var(--mint)">Endpoint ready</span>`:`<button class="btn primary" onclick="importAgent('${d.id}')">Add endpoint</button>`):""}</div></div>`}).join("")||`<div class="card">Nothing scanned yet.</div>`;
 }
 function renderLogins(){
   const sc=(S.scan||[]).filter(d=>d.found);
-  $("logins").innerHTML=sc.map(d=>{const col=d.suggested?.color||"#a592e8",ok=d.login==="LoggedIn"||d.login==="NotNeeded";return `<div class="tilt"><div class="card" style="--c:${col}"><div class="row" style="flex-wrap:nowrap">${cube(col)}<div class="grow"><div class="ep-name">${esc(d.name)}</div><div class="ep-sub">${esc(d.vendor)}</div></div><span class="dot ${ok?"live":""}" style="--c:${ok?"var(--green)":"var(--amber)"}"></span></div>
+  $("logins").innerHTML=sc.map(d=>{const col=d.suggested?.color||"#a592e8",ok=d.login==="LoggedIn"||d.login==="NotNeeded";return `<div class="tilt"><div class="card" style="--c:${col}"><div class="row" style="flex-wrap:nowrap">${cube(col)}<div class="grow"><div class="ep-name">${esc(d.name)}</div><div class="ep-sub">${esc(d.vendor)}</div></div><span class="dot ${ok?"live":""}" style="--c:${ok?"var(--mint)":"var(--amber)"}"></span></div>
   <p class="ep-sub" style="margin:14px 0">${d.login==="LoggedIn"?"Signed in with your subscription.":d.login==="NotNeeded"?"Runs locally; no sign-in needed.":d.login==="NotLoggedIn"?"Not signed in yet.":"Sign-in state unknown."}</p>
   ${d.login_args.length||d.login!=="NotNeeded"?`<button class="btn" onclick="event.stopPropagation();login('${d.id}')">${d.login==="LoggedIn"?"Sign in again":"Sign in"}</button>`:""}</div></div>`}).join("")||`<div class="card">Scan first to see your agents.</div>`;bindTilt($("logins"));
 }
@@ -401,16 +401,16 @@ function splitArgs(s){const o=[];let c="",q=false,h=false;for(const ch of s){if(
 function rnd(){const a=new Uint8Array(18);crypto.getRandomValues(a);return Array.from(a,b=>b.toString(16).padStart(2,"0")).join("")}
 function addCustom(){if(!edit)edit=JSON.parse(JSON.stringify(S.config.endpoints));edit.push({id:"custom",name:"Custom agent",mention:"custom",driver:"Acp",command:"",args:[],model:"custom",style:"OpenAI",enabled:true,in_mastermind:true,session_mode:"New",resume_id:"",workdir:"",token:"",timeout_secs:600,max_sessions:4,env:[],color:COLORS[edit.length%COLORS.length]});sel=edit.length-1;editDirty=true;go("endpoints")}
 function removeEp(){if(!confirm("Remove this endpoint? The agent itself stays installed."))return;edit.splice(sel,1);sel=Math.max(0,sel-1);editDirty=true;saveEndpoints()}
-async function saveEndpoints(){try{const c=JSON.parse(JSON.stringify(S.config));c.endpoints=edit;await api("config",c);editDirty=false;toast("Routing saved and applied","var(--green)");await refresh()}catch(e){toast(e.message,"var(--red)")}}
+async function saveEndpoints(){try{const c=JSON.parse(JSON.stringify(S.config));c.endpoints=edit;await api("config",c);editDirty=false;toast("Routing saved and applied","var(--mint)");await refresh()}catch(e){toast(e.message,"var(--red)")}}
 async function sw(id,body){try{const r=await api(`endpoints/${id}/switch`,body);const e=r.endpoint;
-  toast(body.enabled!==undefined?(e.enabled?`${e.name} is on`:`${e.name} is off; its sessions were closed`):(e.in_mastermind?`${e.name} joined the Mastermind room`:`${e.name} left the Mastermind room`),(body.enabled??body.in_mastermind)?"var(--green)":"var(--amber)");
+  toast(body.enabled!==undefined?(e.enabled?`${e.name} is on`:`${e.name} is off; its sessions were closed`):(e.in_mastermind?`${e.name} joined the Mastermind room`:`${e.name} left the Mastermind room`),(body.enabled??body.in_mastermind)?"var(--mint)":"var(--amber)");
   if(edit&&!editDirty)edit=null;else if(edit){const x=edit.find(x=>x.id===id);if(x){x.enabled=e.enabled;x.in_mastermind=e.in_mastermind}}
   }catch(err){toast(err.message,"var(--red)")}await refresh()}
-async function testEp(id,btn){btn.disabled=true;const old=btn.textContent;btn.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';try{const r=await api(`endpoints/${id}/test`,{});toast(r.ok?`Answered in ${(r.latency_ms/1000).toFixed(1)}s: ${r.text.slice(0,80)}`:r.error,r.ok?"var(--green)":"var(--red)")}catch(e){toast(e.message,"var(--red)")}btn.disabled=false;btn.textContent=old;refresh()}
-async function warmEp(id){try{await api(`endpoints/${id}/warm`,{});toast("Session open","var(--green)")}catch(e){toast(e.message,"var(--red)")}refresh()}
+async function testEp(id,btn){btn.disabled=true;const old=btn.textContent;btn.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';try{const r=await api(`endpoints/${id}/test`,{});toast(r.ok?`Answered in ${(r.latency_ms/1000).toFixed(1)}s: ${r.text.slice(0,80)}`:r.error,r.ok?"var(--mint)":"var(--red)")}catch(e){toast(e.message,"var(--red)")}btn.disabled=false;btn.textContent=old;refresh()}
+async function warmEp(id){try{await api(`endpoints/${id}/warm`,{});toast("Session open","var(--mint)")}catch(e){toast(e.message,"var(--red)")}refresh()}
 async function restartEp(id){try{await api(`endpoints/${id}/restart`,{});toast("Sessions closed; the next request opens a fresh one")}catch(e){toast(e.message,"var(--red)")}refresh()}
-async function scan(){go("agents");$("radar").classList.add("fast");$("scanbtn").disabled=true;try{await api("scan",{});toast("Scan finished","var(--green)")}catch(e){toast(e.message,"var(--red)")}$("radar").classList.remove("fast");$("scanbtn").disabled=false;refresh()}
-async function importAgent(id){try{await api("import/"+id,{});toast("Endpoint added","var(--green)")}catch(e){toast(e.message,"var(--red)")}refresh()}
+async function scan(){go("agents");$("radar").classList.add("fast");$("scanbtn").disabled=true;try{await api("scan",{});toast("Scan finished","var(--mint)")}catch(e){toast(e.message,"var(--red)")}$("radar").classList.remove("fast");$("scanbtn").disabled=false;refresh()}
+async function importAgent(id){try{await api("import/"+id,{});toast("Endpoint added","var(--mint)")}catch(e){toast(e.message,"var(--red)")}refresh()}
 async function login(id){try{const r=await api("login/"+id,{});toast(r.note||"Sign-in opened")}catch(e){toast(e.message,"var(--red)")}}
 
 /* ---------- settings ---------- */
@@ -424,7 +424,7 @@ function renderSettings(){
 function renderHttps(){
   const c=S.config,h=S.https,t=$("s-https");t.classList.toggle("on",!!c.https);t.onclick=()=>t.classList.toggle("on");
   $("s-tlscert").value=c.tls_cert_file||"";$("s-tlskey").value=c.tls_key_file||"";
-  $("https-state").textContent=h?"· on":(c.https?"· not running yet (restart the server)":"· off");
+  $("https-state").style.color=h?"var(--mint)":"";$("https-state").textContent=h?"· on":(c.https?"· not running yet (restart the server)":"· off");
   const u=$("https-urls");u.innerHTML="";
   if(h){[["Encrypted",S.base_url],["Plain",S.http_url]].forEach(([l,v])=>{const d=document.createElement("div");d.className="row";d.style.margin="4px 0";d.innerHTML=`<span class="ep-sub" style="width:80px">${l}</span><span class="url mono" title="Copy">${esc(v)} <small>Copy</small></span>`;d.querySelector(".url").onclick=()=>copy(v);u.appendChild(d)})}
   const k=$("https-cert");k.innerHTML="";if(!h)return;
@@ -432,11 +432,11 @@ function renderHttps(){
   if(h.ca_file){html+=`<p class="ep-sub">Certificate to trust: <span class="mono">${esc(h.ca_file)}</span></p><div class="row" style="gap:8px;margin:6px 0"><button class="btn" id="https-dl">Download certificate</button><button class="btn primary" id="https-trust">Trust on this PC</button></div><p class="ep-sub">Windows asks you to confirm. It's made on this PC and only vouches for local and private addresses. Python and Node don't read Windows' list: point SSL_CERT_FILE (Python) or NODE_EXTRA_CA_CERTS (Node) at the file.</p>`}
   else html+=`<p class="ep-sub">Using your certificate <span class="mono">${esc(h.cert_file)}</span></p>`;
   k.innerHTML=html;const dl=$("https-dl");if(dl)dl.onclick=async()=>{const hd={};const ak=localStorage.getItem("la-admin");if(ak)hd["x-admin-token"]=ak;try{const r=await fetch("/admin/api/certificate",{headers:hd});if(!r.ok)throw new Error("Error "+r.status);const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download="localapi-ca.pem";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}catch(e){toast(e.message,"var(--red)")}};
-  const b=$("https-trust");if(b)b.onclick=async()=>{b.disabled=true;toast("Windows will ask you to confirm");try{const r=await api("certificate/trust",{});toast(r.note||"Trusted","var(--green)")}catch(e){toast(e.message,"var(--red)")}b.disabled=false};
+  const b=$("https-trust");if(b)b.onclick=async()=>{b.disabled=true;toast("Windows will ask you to confirm");try{const r=await api("certificate/trust",{});toast(r.note||"Trusted","var(--mint)")}catch(e){toast(e.message,"var(--red)")}b.disabled=false};
 }
 function genKey(id){$(id).value="la-"+rnd();$(id).type="text"}
 async function saveSettings(){const c=JSON.parse(JSON.stringify(S.config));c.host=$("s-host").value;c.port=+$("s-port").value||c.port;c.api_token=$("s-api").value.trim();const oldAdmin=c.admin_token;c.admin_token=$("s-admin").value.trim();c.mastermind_style=$("s-mmstyle").value;c.tailscale_https_port=+$("s-tsport").value||c.tailscale_https_port;c.mastermind_enabled=$("s-mm").classList.contains("on");c.mastermind_shared_context=$("s-shared").classList.contains("on");c.mastermind_receipts_in_text=$("s-receipts").classList.contains("on");c.https=$("s-https").classList.contains("on");c.tls_cert_file=$("s-tlscert").value.trim();c.tls_key_file=$("s-tlskey").value.trim();
-  try{await api("config",c);if(c.admin_token&&c.admin_token!==oldAdmin)localStorage.setItem("la-admin",c.admin_token);toast("Settings saved","var(--green)");document.activeElement?.blur();refresh()}catch(e){toast(e.message,"var(--red)")}}
+  try{await api("config",c);if(c.admin_token&&c.admin_token!==oldAdmin)localStorage.setItem("la-admin",c.admin_token);toast("Settings saved","var(--mint)");document.activeElement?.blur();refresh()}catch(e){toast(e.message,"var(--red)")}}
 
 /* ---------- mastermind ---------- */
 async function loadWs(){try{WS=await api("workspace?id="+encodeURIComponent(ws));renderMm()}catch(e){}}
@@ -454,8 +454,8 @@ function renderMm(){
   $("chips").innerHTML=`<span class="ep-sub" style="align-self:center">Ask:</span>`+ms.map(m=>`<span class="chip" style="--c:${m.color}" onclick="addMention('${esc(m.mention)}')">@${esc(m.mention)}</span>`).join("")+`<span class="chip" style="--c:#cdbbff" onclick="addMention('all')">@all</span>`;
   emptyRoom();
   if(WS){const r=WS.receipts||[],est=Math.max(0,r.reduce((a,x)=>a+x.est_cost_usd,0)),tok=r.reduce((a,x)=>a+x.input_tokens+x.output_tokens,0);
-    $("auditsum").innerHTML=`${r.length} calls · ${r.filter(x=>x.cross_model).length} cross-model · ${tok} tokens<div style="color:var(--green)">~$${est.toFixed(4)} at API prices · $0.00 billed (subscription)</div>`;
-    const kc={blocked:"var(--red)","verdict-refused":"var(--red)",withheld:"var(--amber)",transmitted:"var(--green)",verdict:"var(--green)",consent:"var(--purple)",intent:"var(--cyan)"};
+    $("auditsum").innerHTML=`${r.length} calls · ${r.filter(x=>x.cross_model).length} cross-model · ${tok} tokens<div style="color:var(--mint)">~$${est.toFixed(4)} at API prices · $0.00 billed (subscription)</div>`;
+    const kc={blocked:"var(--red)","verdict-refused":"var(--red)",withheld:"var(--amber)",transmitted:"var(--mint)",verdict:"var(--mint)",consent:"var(--purple)",intent:"var(--cyan)"};
     $("audit").innerHTML=(WS.audit||[]).slice(-80).reverse().map(a=>`<div class="e"><div class="row" style="gap:6px"><span class="pill" style="color:${kc[a.kind]||"var(--blue)"}">${esc(a.kind)}</span><span>${esc(a.from)} to ${esc(a.to)}</span><span class="grow"></span><span class="ep-sub">${ago(a.t)}</span></div>${a.detail?`<div class="d">${esc(a.detail)}</div>`:""}</div>`).join("")||`<p class="ep-sub">Nothing recorded in this workspace yet.</p>`}
 }
 function addMention(m){const t=$("msg");if(t.value&&!t.value.endsWith(" "))t.value+=" ";t.value+="@"+m+" ";t.focus()}
@@ -471,17 +471,17 @@ async function send(){
   }catch(e){wait.remove();bubble("notice",esc(e.message))}
   busy=false;$("sendbtn").disabled=false;loadWs();refresh();
 }
-async function review(env,btn){btn.disabled=true;btn.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';try{const r=(await api("review",{workspace:ws,envelope:env})).record;btn.outerHTML=`<span class="pill" style="color:${r.verdict==="pass"?"var(--green)":"var(--amber)"}">${esc(r.reviewer)}: ${esc(r.verdict)} ${r.score??""}/10 · ${esc(r.note)}</span>`}catch(e){btn.disabled=false;btn.textContent="Review failed: "+e.message}loadWs()}
+async function review(env,btn){btn.disabled=true;btn.innerHTML='<span class="typing"><i></i><i></i><i></i></span>';try{const r=(await api("review",{workspace:ws,envelope:env})).record;btn.outerHTML=`<span class="pill" style="color:${r.verdict==="pass"?"var(--mint)":"var(--amber)"}">${esc(r.reviewer)}: ${esc(r.verdict)} ${r.score??""}/10 · ${esc(r.note)}</span>`}catch(e){btn.disabled=false;btn.textContent="Review failed: "+e.message}loadWs()}
 
 /* ---------- tailscale ---------- */
 let TS=null,tsBusy=false;
 async function tsLoad(){try{TS=await api("tailscale");renderTs()}catch(e){}}
 function renderTs(){if(!TS)return;const c=$("tscard");c.classList.toggle("on",TS.serving);
-  const [txt,col]=!TS.installed?["Tailscale not installed","var(--amber)"]:!TS.running?["Tailscale not connected","var(--amber)"]:TS.serving?["Shared over Tailscale","var(--green)"]:["Only this PC","var(--muted)"];
+  const [txt,col]=!TS.installed?["Tailscale not installed","var(--amber)"]:!TS.running?["Tailscale not connected","var(--amber)"]:TS.serving?["Shared over Tailscale","var(--mint)"]:["Only this PC","var(--muted)"];
   $("tspill").textContent=txt;$("tspill").style.color=col;
   $("tsnote").innerHTML=TS.serving?`<span class="url mono" style="padding:3px 8px" onclick="copy('${esc(TS.url)}/v1')">${esc(TS.url)}/v1 <small>Copy</small></span> <span class="ep-sub">${S&&!S.config.admin_token?"· set an admin key to open this panel from other devices":"· private to your Tailscale devices"}</span>`:esc(TS.note);
   $("tsctl").innerHTML=TS.installed&&TS.running?`<div class="toggle ${TS.serving?"on":""} ${tsBusy?"wait":""}" onclick="tsSet(${!TS.serving})" title="${TS.serving?"Stop sharing":"Share over Tailscale"}"></div>`:!TS.installed?`<a class="btn" href="https://tailscale.com/download" target="_blank" rel="noopener">Get Tailscale</a>`:"";}
-async function tsSet(on){if(tsBusy)return;tsBusy=true;renderTs();try{TS=await api("tailscale",{on});toast(on?"Shared over Tailscale":"No longer shared over Tailscale",on?"var(--green)":"var(--amber)")}catch(e){toast(e.message,"var(--red)")}tsBusy=false;renderTs();refresh()}
+async function tsSet(on){if(tsBusy)return;tsBusy=true;renderTs();try{TS=await api("tailscale",{on});toast(on?"Shared over Tailscale":"No longer shared over Tailscale",on?"var(--mint)":"var(--amber)")}catch(e){toast(e.message,"var(--red)")}tsBusy=false;renderTs();refresh()}
 setInterval(()=>{if(!document.hidden&&page==="overview"&&!tsBusy)tsLoad()},20000);
 
 /* ---------- polling ---------- */

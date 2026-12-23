@@ -72,13 +72,13 @@ impl App {
         if let Some(r) = done {
             self.trust_running = false;
             match r {
-                Ok(note) => self.toast(note, GREEN),
+                Ok(note) => self.toast(note, MINT),
                 Err(e) => self.toast(e, RED),
             }
         }
         let info = self.engine.https.lock().unwrap().clone();
         let live = self.server.as_ref().map(|s| s.tls.is_some()).unwrap_or(false);
-        let accent = if live { GREEN } else { AMBER };
+        let accent = if live { MINT } else { AMBER };
         let mut copy: Option<String> = None;
         let mut trust: Option<String> = None;
         card_frame(accent).show(ui, |ui| {
@@ -86,7 +86,7 @@ impl App {
             ui.horizontal(|ui| {
                 ui.label(RichText::new("HTTPS").size(17.0).strong().color(TEXT));
                 let (tag, c) = if live {
-                    ("On", GREEN)
+                    ("On", MINT)
                 } else if self.server.is_none() {
                     ("Server stopped", FAINT)
                 } else if self.edit.https {
@@ -206,7 +206,7 @@ impl App {
         let serving = st.as_ref().map(|s| s.serving).unwrap_or(false);
         let can = st.as_ref().map(|s| s.installed && s.running).unwrap_or(false);
         let lit = ui.ctx().animate_bool_with_time(egui::Id::new("ts-lit"), serving, 0.6);
-        let accent = theme::mix(CYAN, GREEN, lit);
+        let accent = theme::mix(CYAN, MINT, lit);
         let mut switch_to: Option<bool> = None;
         let mut copy: Option<String> = None;
         let mut open_settings = false;
@@ -243,7 +243,7 @@ impl App {
                                 None => ("Checking…", MUTED),
                                 Some(s) if !s.installed => ("Tailscale not installed", AMBER),
                                 Some(s) if !s.running => ("Tailscale not connected", AMBER),
-                                Some(s) if s.serving => ("Shared over Tailscale", GREEN),
+                                Some(s) if s.serving => ("Shared over Tailscale", MINT),
                                 Some(_) => ("Only this PC", MUTED),
                             };
                             fx::pill(ui, txt, col);
@@ -624,7 +624,7 @@ impl App {
                                 scan = true;
                             }
                             let n = found.iter().filter(|d| d.found).count();
-                            fx::pill(ui, &format!("{n} found"), if n > 0 { GREEN } else { AMBER });
+                            fx::pill(ui, &format!("{n} found"), if n > 0 { MINT } else { AMBER });
                         });
                     });
                 });
@@ -655,12 +655,12 @@ impl App {
                             ui.label(RichText::new(&d.name).size(17.0).color(if d.found { TEXT } else { MUTED }).strong());
                             fx::pill(ui, &d.vendor, accent);
                             if d.found {
-                                fx::pill(ui, "Installed", GREEN);
+                                fx::pill(ui, "Installed", MINT);
                             } else {
                                 fx::pill(ui, "Not found", FAINT);
                             }
                             let lc = match d.login {
-                                LoginState::LoggedIn => GREEN,
+                                LoginState::LoggedIn => MINT,
                                 LoginState::NotLoggedIn => AMBER,
                                 _ => FAINT,
                             };
@@ -692,7 +692,7 @@ impl App {
                     ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                         if d.found {
                             if existing.contains(&d.id) {
-                                fx::pill(ui, "Endpoint ready", GREEN);
+                                fx::pill(ui, "Endpoint ready", MINT);
                             } else if fx::primary_button(ui, "Add endpoint", t).clicked() {
                                 add = Some(d.suggested.clone());
                             }
@@ -709,7 +709,7 @@ impl App {
             let name = e.name.clone();
             self.edit.endpoints.push(e);
             self.save_settings();
-            self.toast(format!("{name} now has its own endpoint"), GREEN);
+            self.toast(format!("{name} now has its own endpoint"), MINT);
         }
         if let Some(d) = login {
             match localapi::scanner::launch_login(&d) {
@@ -740,7 +740,7 @@ impl App {
                 }
                 fx::pill(ui, "Unsaved changes", AMBER);
             } else {
-                fx::pill(ui, "All changes saved", GREEN);
+                fx::pill(ui, "All changes saved", MINT);
             }
         });
         ui.add_space(12.0);
@@ -951,7 +951,7 @@ impl App {
                             ui.label(RichText::new("Waiting for the agent…").color(MUTED));
                         });
                     } else if let Some((ok, msg)) = self.tests.lock().unwrap().get(&id) {
-                        ui.label(RichText::new(format!("{} {msg}", if *ok { "✔ Answered:" } else { "✖" })).color(if *ok { GREEN } else { RED }));
+                        ui.label(RichText::new(format!("{} {msg}", if *ok { "✔ Answered:" } else { "✖" })).color(if *ok { MINT } else { RED }));
                     }
                     if let Some(b) = self.engine.backend(&id) {
                         if let Some(sid) = b.stats.lock().unwrap().session_id.clone() {
@@ -984,7 +984,7 @@ impl App {
                 }
                 if warm {
                     match self.engine.warm(&id) {
-                        Ok(()) => self.toast("Session open and waiting", GREEN),
+                        Ok(()) => self.toast("Session open and waiting", MINT),
                         Err(e) => self.toast(e, RED),
                     }
                 }
@@ -1056,7 +1056,7 @@ impl App {
 
         // Consent banner.
         let mut consent = sharing;
-        let accent = if sharing { GREEN } else { AMBER };
+        let accent = if sharing { MINT } else { AMBER };
         card_frame(accent).inner_margin(Margin::symmetric(16, 12)).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.horizontal(|ui| {
@@ -1229,7 +1229,7 @@ impl App {
                 let w = (ui.available_width() - 14.0) / cols as f32;
                 for d in row {
                     let ok = d.login == LoginState::LoggedIn || d.login == LoginState::NotNeeded;
-                    let col = if ok { GREEN } else if d.login == LoginState::NotLoggedIn { AMBER } else { FAINT };
+                    let col = if ok { MINT } else if d.login == LoginState::NotLoggedIn { AMBER } else { FAINT };
                     ui.vertical(|ui| {
                         ui.set_width(w);
                         card_frame(col).show(ui, |ui| {
@@ -1683,7 +1683,7 @@ fn draw_item(ui: &mut Ui, it: &ChatItem, now: f64, t: f32) -> Option<String> {
                                 ui.add_space(4.0);
                                 ui.horizontal_wrapped(|ui| {
                                     let gc = match gate.as_str() {
-                                        "Allowed" => GREEN,
+                                        "Allowed" => MINT,
                                         "Redacted" => AMBER,
                                         _ => RED,
                                     };
@@ -1698,7 +1698,7 @@ fn draw_item(ui: &mut Ui, it: &ChatItem, now: f64, t: f32) -> Option<String> {
                                         fx::pill(ui, "cross-model", CYAN);
                                     }
                                     if let Some(v) = verdict {
-                                        fx::pill(ui, v, if v.contains("pass") { GREEN } else if v.contains("not done") { RED } else { AMBER });
+                                        fx::pill(ui, v, if v.contains("pass") { MINT } else if v.contains("not done") { RED } else { AMBER });
                                     } else if *reviewing {
                                         let (r, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
                                         fx::spinner(ui.painter(), r.center(), 6.0, t, CYAN);
@@ -1766,7 +1766,7 @@ fn audit_panel(ui: &mut Ui, ws: &localapi::room::Workspace, h: f32) {
         let toks: u64 = ws.receipts.iter().map(|r| r.input_tokens + r.output_tokens).sum();
         let cross = ws.receipts.iter().filter(|r| r.cross_model).count();
         ui.label(RichText::new(format!("{} calls · {} cross-model · {} tokens", ws.receipts.len(), cross, toks)).small().color(MUTED));
-        ui.label(RichText::new(format!("~${est:.4} at API prices · $0.00 billed (subscription)")).small().color(GREEN));
+        ui.label(RichText::new(format!("~${est:.4} at API prices · $0.00 billed (subscription)")).small().color(MINT));
         ui.add_space(6.0);
         egui::ScrollArea::vertical().id_salt("audit").max_height(h - 90.0).auto_shrink([false, false]).show(ui, |ui| {
             if ws.audit.is_empty() {
@@ -1777,7 +1777,7 @@ fn audit_panel(ui: &mut Ui, ws: &localapi::room::Workspace, h: f32) {
                 let col = match a.kind.as_str() {
                     "blocked" | "verdict-refused" => RED,
                     "withheld" => AMBER,
-                    "transmitted" | "verdict" => GREEN,
+                    "transmitted" | "verdict" => MINT,
                     "consent" => PURPLE,
                     "intent" => CYAN,
                     _ => BLUE,
