@@ -8,8 +8,8 @@
 :root{
   --bg:#171717;--bg2:#1b1b1b;--panel:#1f1f1f;--card:#1f1f1f;--card-hi:#28262f;--line:#3d3552;
   --text:#ededed;--muted:#9d99a9;--faint:#625d6e;
-  --blue:#b5a3f2;--indigo:#a592e8;--purple:#cdbbff;--cyan:#ded3ff;--green:#cdbbff;--mint:#a8dcc9;--amber:#f2d29b;--red:#f2a7b5;--on-accent:#171717;
-  --r:16px;--ease:cubic-bezier(.22,1,.36,1);
+  --blue:#b5a3f2;--indigo:#a592e8;--purple:#cdbbff;--cyan:#ded3ff;--green:#a8dcc9;--mint:#a8dcc9;--amber:#f2d29b;--red:#f2a7b5;--on-accent:#171717;
+  --r:16px;--ease:cubic-bezier(.22,1,.36,1);--ease-out:cubic-bezier(.23,1,.32,1);
 }
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font:14px/1.45 "Segoe UI Variable","Segoe UI",Inter,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
@@ -27,13 +27,13 @@ nav{background:linear-gradient(180deg,#1b1b1b 0%,#1d1c21 100%);border-right:1px 
 .brand small{display:block;color:var(--muted);font-size:11.5px}
 .nav-item{position:relative;display:flex;align-items:center;gap:12px;padding:9px 12px;margin:2px 0;border-radius:12px;cursor:pointer;color:var(--muted);transition:color .25s,background .35s var(--ease)}
 .nav-item:hover{background:rgba(255,255,255,.04);color:var(--text)}
-.nav-item.on{color:var(--text);background:linear-gradient(90deg,rgba(165,146,232,.55),rgba(165,146,232,.12))}
-.nav-item.on::before{content:"";position:absolute;left:-12px;top:50%;width:5px;height:22px;transform:translateY(-50%);border-radius:4px;background:var(--cyan);box-shadow:0 0 14px var(--cyan)}
+.nav-item.on{color:var(--text);background:linear-gradient(90deg,rgba(165,146,232,.5),rgba(168,220,201,.14))}
+.nav-item.on::before{content:"";position:absolute;left:-12px;top:50%;width:5px;height:22px;transform:translateY(-50%);border-radius:4px;background:var(--mint);box-shadow:0 0 14px var(--mint)}
 .nav-item svg{width:22px;height:22px;flex:none}
 .nav-item .t{font-size:14.5px}.nav-item .s{font-size:11px;color:var(--faint)}
 .nav-item.on .s{color:#cdbbff}
 .server-box{margin-top:auto;padding:14px;border-radius:14px;background:rgba(31,31,31,.6);border:1px solid var(--line)}
-.server-box .u{color:var(--cyan);font-size:12px;word-break:break-all}
+.server-box .u{color:var(--mint);font-size:12px;word-break:break-all}
 .server-box .m{color:var(--muted);font-size:11.5px}
 /* --- main --- */
 main{position:relative;overflow:auto;padding:26px 32px 40px}
@@ -48,10 +48,10 @@ h2{font-size:18px;font-weight:500;margin:26px 0 4px}
 .grow{flex:1}
 .grid{display:grid;gap:14px}
 .pill{display:inline-flex;align-items:center;gap:6px;padding:2px 10px;border-radius:99px;font-size:11.5px;border:1px solid currentColor;background:color-mix(in srgb,currentColor 14%,transparent)}
-.btn{border:1px solid var(--line);background:#26242c;padding:8px 14px;border-radius:10px;cursor:pointer;transition:transform .2s var(--ease),background .25s,border-color .25s,box-shadow .25s}
+.btn{border:1px solid var(--line);background:#26242c;padding:8px 14px;border-radius:10px;cursor:pointer;transition:transform 160ms var(--ease-out),background .25s,border-color .25s,box-shadow .25s}
 .btn:hover{background:var(--card-hi);border-color:#4c4366;transform:translateY(-1px)}
-.btn:active{transform:translateY(1px) scale(.98)}
-.btn.primary{border:0;color:var(--on-accent);font-weight:600;background:linear-gradient(120deg,var(--indigo),var(--purple),var(--indigo));background-size:200% 100%;animation:sheen 4s linear infinite;box-shadow:0 6px 20px rgba(165,146,232,.35)}
+.btn:active{transform:scale(.97);border-color:var(--mint)}
+.btn.primary{border:0;color:var(--on-accent);font-weight:600;background:linear-gradient(120deg,var(--indigo),var(--purple),var(--mint),var(--indigo));background-size:300% 100%;animation:sheen 6s linear infinite;box-shadow:0 6px 20px rgba(165,146,232,.3),0 2px 14px rgba(168,220,201,.18)}
 .btn.danger{color:#f2a7b5;border-color:#5a3540;background:#2a1e22}
 .btn:disabled{opacity:.5;pointer-events:none}
 @keyframes sheen{to{background-position:-200% 0}}
@@ -60,8 +60,10 @@ input:focus,select:focus,textarea:focus{border-color:var(--indigo);box-shadow:0 
 label.f{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center;margin:10px 0;color:var(--muted)}
 .toggle{position:relative;width:42px;height:24px;flex:none;border-radius:99px;background:#3a3645;cursor:pointer;transition:background .3s}
 .toggle::after{content:"";position:absolute;top:3px;left:3px;width:18px;height:18px;border-radius:50%;background:#fff;transition:transform .35s var(--ease)}
-.toggle.on{background:linear-gradient(90deg,var(--indigo),var(--purple))}.toggle.on::after{background:var(--on-accent)}
+.toggle.on{background:linear-gradient(90deg,color-mix(in srgb,var(--indigo) 45%,var(--mint)),var(--mint))}.toggle.on::after{background:var(--on-accent)}
 .toggle.on::after{transform:translateX(18px)}
+.toggle:active::after{width:22px}.toggle.on:active::after{transform:translateX(14px)}
+.toggle::after{transition:transform .35s var(--ease),width 160ms var(--ease-out)}
 /* status dots */
 .dot{width:10px;height:10px;border-radius:50%;background:var(--c,var(--blue));flex:none;position:relative}
 .dot.live::after{content:"";position:absolute;inset:-5px;border-radius:50%;border:2px solid var(--c);animation:ping 1.6s ease-out infinite}
@@ -69,8 +71,9 @@ label.f{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center
 /* hero */
 .hero{position:relative;display:grid;grid-template-columns:300px 1fr;align-items:center;min-height:240px;overflow:hidden;background:linear-gradient(110deg,rgba(165,146,232,.22),rgba(31,31,31,.9) 40%,rgba(205,187,255,.12))}
 .hero canvas{width:280px;height:240px}
-.url{display:inline-flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:#131313;border:1px solid var(--line);color:var(--cyan);cursor:pointer;transition:border-color .2s}
-.url:hover{border-color:var(--cyan)}
+.url{display:inline-flex;align-items:center;gap:10px;padding:8px 12px;border-radius:10px;background:#131313;border:1px solid var(--line);color:var(--mint);cursor:pointer;transition:border-color .2s,transform 160ms var(--ease-out)}
+.url:hover{border-color:var(--mint)}
+.url:active{transform:scale(.98)}
 .url small{color:var(--muted)}
 /* quick switches */
 .sw{position:absolute;right:18px;top:62px;display:grid;grid-template-columns:auto auto;gap:8px 8px;align-items:center;font-size:11px;color:var(--muted);transform:translateZ(18px)}
@@ -106,7 +109,7 @@ label.f{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center
 .tilt:hover>.card::before{opacity:1}
 .ep-name{font-size:16.5px}
 .ep-sub{color:var(--muted);font-size:11.5px}
-.path{color:var(--cyan);font-size:12px;margin-top:14px;word-break:break-all}
+.path{color:var(--mint);font-size:12px;margin-top:14px;word-break:break-all}
 .cube{width:28px;height:28px;transform-style:preserve-3d;animation:spin 6s linear infinite;position:relative;flex:none}
 .cube i{position:absolute;inset:0;border:1.5px solid var(--c);background:color-mix(in srgb,var(--c) 22%,transparent)}
 .cube i:nth-child(1){transform:translateZ(14px)}.cube i:nth-child(2){transform:rotateY(180deg) translateZ(14px)}
@@ -118,7 +121,7 @@ label.f{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center
 /* agents */
 .agent{display:grid;grid-template-columns:40px 1fr auto;gap:14px;align-items:center;margin-bottom:14px;animation:rise .5s var(--ease) both}
 @keyframes rise{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
-.radar{width:120px;height:120px;border-radius:50%;position:relative;border:1px solid rgba(222,211,255,.35);background:radial-gradient(circle,rgba(222,211,255,.08),transparent 65%)}
+.radar{width:120px;height:120px;border-radius:50%;position:relative;border:1px solid rgba(168,220,201,.4);background:radial-gradient(circle,rgba(168,220,201,.10),transparent 65%)}
 .radar::before{content:"";position:absolute;inset:22px;border-radius:50%;border:1px solid rgba(222,211,255,.25)}
 .radar::after{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 0deg,rgba(222,211,255,.55),transparent 22%);animation:sweep 2.4s linear infinite}
 .radar.fast::after{animation-duration:.8s}
@@ -161,8 +164,23 @@ label.f{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center
 .logbox .t{color:var(--faint);width:44px;text-align:right;flex:none}
 /* toasts + modal */
 #toasts{position:fixed;right:22px;bottom:22px;display:flex;flex-direction:column;gap:8px;z-index:20}
-.toast{padding:10px 16px;border-radius:12px;background:#26242c;border:1px solid var(--c,var(--cyan));box-shadow:0 10px 30px rgba(0,0,0,.4);animation:toastIn .45s var(--ease) both}
-@keyframes toastIn{from{opacity:0;transform:translateY(16px) scale(.96)}}
+.toast{display:flex;align-items:center;gap:10px;padding:10px 16px;border-radius:12px;background:#26242c;border:1px solid var(--c,var(--cyan));box-shadow:0 10px 30px rgba(0,0,0,.4);animation:toastIn .4s var(--ease-out) both;transition:opacity .35s var(--ease-out),transform .35s var(--ease-out)}
+.toast.out{opacity:0;transform:translateX(calc(100% + 30px))}
+@keyframes toastIn{from{opacity:0;transform:translateX(calc(100% + 30px))}70%{transform:translateX(-6px)}to{opacity:1;transform:none}}
+.tick{flex:none;width:18px;height:18px}.tick path{fill:none;stroke:var(--mint);stroke-width:2.4;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:24;stroke-dashoffset:24;animation:draw .35s var(--ease-out) .15s forwards}
+.tick.still path{animation:none;stroke-dashoffset:0}
+.tick circle{fill:color-mix(in srgb,var(--mint) 16%,transparent)}
+@keyframes draw{to{stroke-dashoffset:0}}
+/* one-off moments: a key shown once, forms that open, a celebration */
+.once{animation:onceIn .28s var(--ease-out) both,onceGlow .9s ease-out both}
+@keyframes onceIn{from{opacity:0;transform:scale(.97)}to{opacity:1;transform:none}}
+@keyframes onceGlow{from{box-shadow:0 0 0 1px var(--mint),0 0 30px color-mix(in srgb,var(--mint) 45%,transparent)}to{box-shadow:0 0 0 0 transparent}}
+.appear{animation:onceIn .25s var(--ease-out) both}
+.burst{position:relative}
+.burst::before,.burst::after{content:"";position:absolute;inset:-6px;border-radius:99px;border:2px solid var(--mint);pointer-events:none;animation:burst .7s var(--ease-out) both}
+.burst::after{border-color:var(--purple);border-width:1px;animation-delay:.12s}
+@keyframes burst{from{opacity:.9;transform:scale(.6)}to{opacity:0;transform:scale(1.9)}}
+.copied{color:var(--mint)!important;border-color:var(--mint)!important}
 .modal{position:fixed;inset:0;background:rgba(5,6,10,.7);backdrop-filter:blur(8px);display:none;align-items:center;justify-content:center;z-index:30}
 .modal.on{display:flex}
 .modal .card{width:420px;animation:rise .45s var(--ease)}
@@ -175,7 +193,7 @@ label.f{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center
 .ic .bar:nth-child(2){animation-delay:.2s}.ic .bar:nth-child(3){animation-delay:.4s}
 @keyframes bar{50%{transform:scaleY(.5)}}
 @media (max-width:900px){.app{grid-template-columns:1fr}nav{display:none}.tiles{grid-template-columns:1fr 1fr}.mm,.split,.hero{grid-template-columns:1fr}}
-@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.2s!important;animation-iteration-count:1!important;transition-duration:.15s!important}.burst::before,.burst::after{display:none}@keyframes toastIn{from{opacity:0}}@keyframes onceIn{from{opacity:0}}}
 </style>
 </head>
 <body>
@@ -313,7 +331,16 @@ async function api(path,body){
   return j;
 }
 function useKey(){localStorage.setItem("la-admin",$("keyin").value.trim());$("keymodal").classList.remove("on");refresh()}
-function toast(t,c="var(--cyan)"){const d=document.createElement("div");d.className="toast";d.style.setProperty("--c",c);d.textContent=t;$("toasts").appendChild(d);setTimeout(()=>{d.style.transition="opacity .5s,transform .5s";d.style.opacity=0;d.style.transform="translateY(10px)";setTimeout(()=>d.remove(),500)},3200)}
+function toast(t,c="var(--cyan)"){const d=document.createElement("div");d.className="toast";d.style.setProperty("--c",c);
+  if(c==="var(--mint)")d.innerHTML='<svg class="tick" viewBox="0 0 18 18"><circle cx="9" cy="9" r="9"/><path d="M4.8 9.3l2.9 2.9 5.6-6"/></svg>';
+  d.appendChild(document.createTextNode(t));$("toasts").appendChild(d);
+  setTimeout(()=>{d.classList.add("out");setTimeout(()=>d.remove(),360)},3400)}
+/* Text that decodes from random hex into itself, left to right, over ms. */
+function decodeInto(el,text,ms=350){if(!el||!text)return;if(matchMedia("(prefers-reduced-motion: reduce)").matches){el.textContent=text;return}
+  const t0=performance.now(),g="0123456789abcdef";
+  const step=now=>{const k=Math.min(1,(now-t0)/ms),n=Math.round((1-Math.pow(1-k,3))*text.length);
+    el.textContent=[...text].map((ch,i)=>i<n||ch==="-"?ch:g[(Math.random()*16)|0]).join("");if(k<1)requestAnimationFrame(step)};
+  requestAnimationFrame(step)}
 function copy(t){navigator.clipboard?.writeText(t).then(()=>toast("Copied"),()=>toast(t))}
 
 /* ---------- nav ---------- */
@@ -327,6 +354,7 @@ const chatPath=st=>st==="Anthropic"?"/v1/messages":"/v1/chat/completions";
 function ago(ms){const s=Math.max(0,(Date.now()-ms)/1000|0);return s<60?s+"s":s<3600?(s/60|0)+"m":(s/3600|0)+"h"}
 function uptime(s){return s<60?s+"s":s<3600?(s/60|0)+"m "+(s%60)+"s":(s/3600|0)+"h "+((s%3600)/60|0)+"m"}
 function cube(c){return `<div class="cube-wrap"><div class="cube" style="--c:${c}">${"<i></i>".repeat(6)}</div></div>`}
+function mixHex(a,b,k){const p=h=>/^#[0-9a-f]{6}$/i.test(h||"")?[1,3,5].map(i=>parseInt(h.slice(i,i+2),16)):[165,146,232];const x=p(a),y=p(b);return"#"+x.map((v,i)=>Math.round(v+(y[i]-v)*k).toString(16).padStart(2,"0")).join("")}
 function spark(v,c){if(!v||v.length<2)return `<svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none"><line x1="0" y1="32" x2="100" y2="32" stroke="${c}" stroke-opacity=".35"/></svg>`;const m=Math.max(...v)||1;const pts=v.map((x,i)=>`${(i/(v.length-1)*100).toFixed(1)},${(32-x/m*28).toFixed(1)}`).join(" ");return `<svg class="spark" viewBox="0 0 100 34" preserveAspectRatio="none"><polyline points="0,34 ${pts} 100,34" fill="${c}" fill-opacity=".12" stroke="none"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="1.6" vector-effect="non-scaling-stroke"/></svg>`}
 function ring(f,c){const C=2*Math.PI*24;return `<svg width="64" height="64" viewBox="0 0 64 64"><circle cx="32" cy="32" r="24" fill="none" stroke="#3d3552" stroke-width="5"/><circle cx="32" cy="32" r="24" fill="none" stroke="${c}" stroke-width="5" stroke-linecap="round" stroke-dasharray="${C}" stroke-dashoffset="${C*(1-Math.min(1,Math.max(0,f)))}" transform="rotate(-90 32 32)" style="filter:drop-shadow(0 0 6px ${c})"/></svg>`}
 function bindTilt(root){root.querySelectorAll(".tilt").forEach(t=>{const c=t.firstElementChild;t.onmousemove=e=>{const r=t.getBoundingClientRect();const x=(e.clientX-r.left)/r.width,y=(e.clientY-r.top)/r.height;c.style.transform=`rotateX(${(.5-y)*10}deg) rotateY(${(x-.5)*12}deg) translateZ(6px)`;c.style.setProperty("--mx",x*100+"%");c.style.setProperty("--my",y*100+"%")};t.onmouseleave=()=>{c.style.transform=""}})}
@@ -337,9 +365,9 @@ function renderChrome(){const c=S.config;$("srvtxt").textContent="API is running
 function renderOverview(){
   const c=S.config,bs=S.backends;$("baseurl").innerHTML=esc(S.base_url+"/v1")+" <small>Copy</small>";$("baseurl").onclick=()=>copy(S.base_url+"/v1");
   const on=c.endpoints.filter(e=>e.enabled).length,live=bs.reduce((a,b)=>a+b.live_sessions,0),tok=bs.reduce((a,b)=>a+b.tokens_in+b.tokens_out,0);
-  const tiles=[["Endpoints on",on,on/Math.max(1,c.endpoints.length),"var(--blue)","of "+c.endpoints.length],["Live sessions",live,live/Math.max(1,on*2),"var(--green)","kept warm"],["Requests",S.total_requests,S.total_requests/Math.max(10,S.total_requests*1.2),"var(--purple)",tok+" tokens"],["Uptime",uptime(S.uptime_secs),Math.min(1,S.uptime_secs/3600),"var(--cyan)","since start"]];
+  const tiles=[["Endpoints on",on,on/Math.max(1,c.endpoints.length),"var(--blue)","of "+c.endpoints.length],["Live sessions",live,live/Math.max(1,on*2),"var(--green)","kept warm"],["Requests",S.total_requests,S.total_requests/Math.max(10,S.total_requests*1.2),"var(--purple)",tok+" tokens"],["Uptime",uptime(S.uptime_secs),Math.min(1,S.uptime_secs/3600),"var(--mint)","since start"]];
   $("tiles").innerHTML=tiles.map(([l,v,f,col,s])=>`<div class="tilt"><div class="card tile" style="--c:${col}"><div><div class="l">${l}</div><div class="v">${v}</div><div class="ep-sub" style="color:${col}">${s}</div></div>${ring(f,col)}</div></div>`).join("");
-  let h=c.endpoints.map((e,i)=>{const b=bstat(e.id),st=e.enabled?(b.status||"Ready"):"Off",sc=statusColor(st);return `<div class="tilt" onclick="sel=${i};edit=null;go('endpoints')"><div class="card ${e.enabled?"":"off"}" style="--c:${e.color}"><div class="sw" onclick="event.stopPropagation()"><span>On</span><div class="toggle ${e.enabled?"on":""}" title="Switch this endpoint on or off" onclick="sw('${e.id}',{enabled:${!e.enabled}})"></div><span>Room</span><div class="toggle ${e.in_mastermind?"on":""} ${e.enabled?"":"dis"}" title="Include it in the Mastermind chat" onclick="sw('${e.id}',{in_mastermind:${!e.in_mastermind}})"></div></div><div class="row" style="flex-wrap:nowrap">${cube(e.color)}<div class="grow"><div class="ep-name">${esc(e.name)}</div><div class="ep-sub">@${esc(e.mention)} · ${esc(e.model)}</div></div><span style="color:${sc};font-size:11.5px">${st}</span><span class="dot ${st==="Live session"||st==="Answering"?"live":""}" style="--c:${sc}"></span></div><div class="path mono">/${esc(e.id)}${chatPath(e.style)}</div><div class="ep-sub" style="color:${e.color}">${e.style} style · ${b.requests||0} requests</div>${spark(b.latencies,e.color)}</div></div>`}).join("");
+  let h=c.endpoints.map((e,i)=>{const b=bstat(e.id),st=e.enabled?(b.status||"Ready"):"Off",sc=statusColor(st);return `<div class="tilt" onclick="sel=${i};edit=null;go('endpoints')"><div class="card ${e.enabled?"":"off"}" style="--c:${e.color}"><div class="sw" onclick="event.stopPropagation()"><span>On</span><div class="toggle ${e.enabled?"on":""}" title="Switch this endpoint on or off" onclick="sw('${e.id}',{enabled:${!e.enabled}})"></div><span>Room</span><div class="toggle ${e.in_mastermind?"on":""} ${e.enabled?"":"dis"}" title="Include it in the Mastermind chat" onclick="sw('${e.id}',{in_mastermind:${!e.in_mastermind}})"></div></div><div class="row" style="flex-wrap:nowrap">${cube(e.color)}<div class="grow"><div class="ep-name">${esc(e.name)}</div><div class="ep-sub">@${esc(e.mention)} · ${esc(e.model)}</div></div><span style="color:${sc};font-size:11.5px">${st}</span><span class="dot ${st==="Live session"||st==="Answering"?"live":""}" style="--c:${sc}"></span></div><div class="path mono">/${esc(e.id)}${chatPath(e.style)}</div><div class="ep-sub" style="color:${e.color}">${e.style} style · ${b.requests||0} requests</div>${spark(b.latencies,mixHex(e.color,"#a8dcc9",.7))}</div></div>`}).join("");
   if(c.mastermind_enabled)h+=`<div class="tilt" onclick="go('mastermind')"><div class="card" style="--c:var(--purple)"><div class="row" style="flex-wrap:nowrap">${cube("#cdbbff")}<div class="grow"><div class="ep-name">Mastermind</div><div class="ep-sub">${c.endpoints.filter(e=>e.enabled&&e.in_mastermind).length} models in the room · @mention to single one out</div></div><span class="dot live" style="--c:var(--green)"></span></div><div class="path mono">/mastermind${chatPath(c.mastermind_style)}</div><div class="ep-sub" style="color:var(--purple)">${c.mastermind_style} style</div></div></div>`;
   if(!c.endpoints.length)h=`<div class="card">No agents set up yet. Scan this PC to find Claude Code, Codex, Gemini, Qwen, OpenCode, Copilot, Ollama or LM Studio.</div>`;
   $("cards").innerHTML=h;bindTilt($("cards"));bindTilt($("tiles"));
@@ -361,7 +389,7 @@ function renderLogins(){
 }
 function renderStatus(){
   if(!S)return;
-  $("statuslist").innerHTML=S.config.endpoints.map(e=>{const b=bstat(e.id),st=e.enabled?(b.status||"Ready"):"Off",sc=statusColor(st),avg=b.latencies?.length?(b.latencies.reduce((a,x)=>a+x,0)/b.latencies.length/1000).toFixed(1):"0.0";return `<div class="card" style="margin-bottom:12px;--c:${sc}"><div class="row" style="flex-wrap:nowrap"><span class="dot ${st==="Live session"||st==="Answering"?"live":""}" style="--c:${sc}"></span><div class="grow"><div class="row"><b>${esc(e.name)}</b><span class="pill" style="color:${sc}">${st}</span></div><div class="ep-sub">${b.live_sessions||0} live session(s) · ${b.requests||0} requests · ${b.errors||0} errors · average ${avg}s${b.session_id?` · session ${esc(b.session_id)}`:""}</div>${b.last_error?`<div class="note" style="color:var(--red)">${esc(b.last_error)}</div>`:""}</div><div style="width:220px">${spark(b.latencies,e.color)}</div><span class="ep-sub">${e.enabled?"On":"Off"}</span><div class="toggle ${e.enabled?"on":""}" title="Switch this endpoint on or off" onclick="sw('${e.id}',{enabled:${!e.enabled}})"></div><button class="btn" onclick="testEp('${e.id}',this)">Test</button><button class="btn" onclick="restartEp('${e.id}')">Restart</button></div></div>`}).join("");
+  $("statuslist").innerHTML=S.config.endpoints.map(e=>{const b=bstat(e.id),st=e.enabled?(b.status||"Ready"):"Off",sc=statusColor(st),avg=b.latencies?.length?(b.latencies.reduce((a,x)=>a+x,0)/b.latencies.length/1000).toFixed(1):"0.0";return `<div class="card" style="margin-bottom:12px;--c:${sc}"><div class="row" style="flex-wrap:nowrap"><span class="dot ${st==="Live session"||st==="Answering"?"live":""}" style="--c:${sc}"></span><div class="grow"><div class="row"><b>${esc(e.name)}</b><span class="pill" style="color:${sc}">${st}</span></div><div class="ep-sub">${b.live_sessions||0} live session(s) · ${b.requests||0} requests · ${b.errors||0} errors · average ${avg}s${b.session_id?` · session ${esc(b.session_id)}`:""}</div>${b.last_error?`<div class="note" style="color:var(--red)">${esc(b.last_error)}</div>`:""}</div><div style="width:220px">${spark(b.latencies,mixHex(e.color,"#a8dcc9",.7))}</div><span class="ep-sub">${e.enabled?"On":"Off"}</span><div class="toggle ${e.enabled?"on":""}" title="Switch this endpoint on or off" onclick="sw('${e.id}',{enabled:${!e.enabled}})"></div><button class="btn" onclick="testEp('${e.id}',this)">Test</button><button class="btn" onclick="restartEp('${e.id}')">Restart</button></div></div>`}).join("");
   const f=$("logfilter").value.toLowerCase(),lc={error:"var(--red)",warn:"var(--amber)",info:"var(--green)"};
   $("logs").innerHTML=(S.logs||[]).filter(l=>!f||(l.text+l.source).toLowerCase().includes(f)).map(l=>`<div><span class="t">${ago(l.t)}</span><span class="pill" style="color:${lc[l.level]||"var(--blue)"}">${esc(l.source)}</span><span>${esc(l.text)}</span></div>`).join("")||"<div>Nothing yet.</div>";
 }
@@ -441,19 +469,20 @@ function since(ms){if(!ms)return"never";const s=Math.max(0,Date.now()/1000-ms/10
 function scopeHtml(pre,all,scope){return `<label class="row" style="margin:6px 0;gap:8px"><input type="checkbox" id="${pre}-all" ${all?"checked":""} onchange="document.getElementById('${pre}-list').style.display=this.checked?'none':''"> All endpoints (and any added later)</label>
   <div class="row" id="${pre}-list" style="gap:14px;flex-wrap:wrap;${all?"display:none":""}">${scopeChoices().map(([id,n])=>`<label class="row" style="gap:6px"><input type="checkbox" data-scope="${pre}" value="${esc(id)}" ${scope.includes(id)?"checked":""}> ${esc(n)}</label>`).join("")}</div>`}
 function readScope(pre){return{all:$(pre+"-all").checked,endpoints:[...document.querySelectorAll(`input[data-scope="${pre}"]:checked`)].map(x=>x.value)}}
-function onceHtml(title,key,note){return `<div class="card" style="margin:10px 0;border-color:color-mix(in srgb,var(--mint) 50%,var(--line));background:color-mix(in srgb,var(--mint) 8%,var(--card))"><b style="color:var(--mint)">${esc(title)}</b><div class="row" style="margin:8px 0;gap:8px"><span class="url mono" style="color:var(--text)">${esc(key)}</span><button class="btn" onclick="copy(${esc(JSON.stringify(key))})">Copy</button><button class="btn" data-done>Done</button></div><p class="ep-sub">${esc(note)}</p></div>`}
+function onceHtml(title,key,note,fresh){return `<div class="card ${fresh?"once":""}" style="margin:10px 0;border-color:color-mix(in srgb,var(--mint) 50%,var(--line));background:color-mix(in srgb,var(--mint) 8%,var(--card))"><div class="row" style="gap:8px"><svg class="tick ${fresh?"":"still"}" viewBox="0 0 18 18"><circle cx="9" cy="9" r="9"/><path d="M4.8 9.3l2.9 2.9 5.6-6"/></svg><b style="color:var(--mint)">${esc(title)}</b></div><div class="row" style="margin:8px 0;gap:8px"><span class="url mono" style="color:var(--text)" data-key>${esc(key)}</span><button class="btn" data-copy="${esc(key)}" onclick="copyOnce(this)">Copy</button><button class="btn" data-done>Done</button></div><p class="ep-sub">${esc(note)}</p></div>`}
+function copyOnce(b){copy(b.dataset.copy);b.textContent="Copied ✓";b.classList.add("copied","burst");setTimeout(()=>{b.textContent="Copy";b.classList.remove("copied","burst")},1600)}
 function proofOf(v){v=v.trim();return /^[0-9 ]+$/.test(v)?{code:v}:{admin_key:v}}
 function renderKeys(force){
   const area=$("keys-area"),adm=$("admin-area");if(!area||!S)return;
   const a=document.activeElement;if(!force&&a&&a.closest&&(a.closest("#keys-area")||a.closest("#admin-area")))return;
   const sec=S.security||{},keys=S.config.api_keys||[],canReveal=sec.admin_key_set||sec.totp_enabled;
-  let h=`<div class="row" style="justify-content:space-between;margin:0 0 8px"><p class="ep-sub" style="margin:0">Apps send a key as a Bearer token or x-api-key. Each key opens only the endpoints you tick.</p>${K.newOpen?"":`<button class="btn primary" onclick="K.newOpen=true;renderKeys(true)">New API key</button>`}</div>`;
+  let h=`<div class="row" style="justify-content:space-between;margin:0 0 8px"><p class="ep-sub" style="margin:0">Apps send a key as a Bearer token or x-api-key. Each key opens only the endpoints you tick.</p>${K.newOpen?"":`<button class="btn primary" onclick="K.newOpen=true;K.newAnim=true;renderKeys(true)">New API key</button>`}</div>`;
   if(!keys.length)h+=`<span class="pill" style="color:var(--amber)">No keys: every endpoint is open to apps that can reach LocalAPI</span>`;
-  if(K.fresh)h+=onceHtml(`"${K.fresh.name}" is ready`,K.fresh.key,canReveal?"Copy it now. Later it shows only its first characters; the admin key or a two-step code shows it again.":"Copy it now. Later it shows only its first characters; make an admin key or set up two-step codes to be able to show it again.").replace("data-done",'data-done onclick="K.fresh=null;renderKeys(true)"');
-  if(K.newOpen)h+=`<div class="card" style="margin:10px 0;background:#131313"><label class="f">Name<input type="text" id="nk-name" placeholder="e.g. Phone, Cursor on laptop"></label><div class="ep-sub">What it opens</div>${scopeHtml("nk",true,[])}<div class="row" style="margin-top:10px;gap:8px"><button class="btn primary" onclick="makeKey()">Make key</button><button class="btn" onclick="K.newOpen=false;renderKeys(true)">Cancel</button></div></div>`;
+  if(K.fresh)h+=onceHtml(`"${K.fresh.name}" is ready`,K.fresh.key,canReveal?"Copy it now. Later it shows only its first characters; the admin key or a two-step code shows it again.":"Copy it now. Later it shows only its first characters; make an admin key or set up two-step codes to be able to show it again.",K.fresh.isNew).replace("data-done",'data-done onclick="K.fresh=null;renderKeys(true)"');
+  if(K.newOpen)h+=`<div class="card ${K.newAnim?"appear":""}" style="margin:10px 0;background:#131313;border-color:color-mix(in srgb,var(--mint) 35%,var(--line))"><label class="f">Name<input type="text" id="nk-name" placeholder="e.g. Phone, Cursor on laptop"></label><div class="ep-sub">What it opens</div>${scopeHtml("nk",true,[])}<div class="row" style="margin-top:10px;gap:8px"><button class="btn primary" onclick="makeKey()">Make key</button><button class="btn" onclick="K.newOpen=false;renderKeys(true)">Cancel</button></div></div>`;
   for(const k of keys){
     const shown=K.revealed[k.id];
-    h+=`<div class="card" style="margin:8px 0;padding:12px 14px"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><b>${esc(k.name)}</b><div class="mono" style="color:${shown?"var(--mint)":"var(--cyan)"};margin:3px 0">${esc(shown||k.key)}</div><div class="ep-sub">${esc(scopeText(k))} · made ${since(k.created_ms)} · last used ${since(k.last_used_ms)}</div></div><div class="row" style="gap:6px">`;
+    h+=`<div class="card" style="margin:8px 0;padding:12px 14px"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><b>${esc(k.name)}</b><div class="mono" data-reveal="${k.id}" style="color:${shown?"var(--mint)":"var(--cyan)"};margin:3px 0">${esc(shown||k.key)}</div><div class="ep-sub">${esc(scopeText(k))} · made ${since(k.created_ms)} · last used ${since(k.last_used_ms)}</div></div><div class="row" style="gap:6px">`;
     h+=shown?`<button class="btn" onclick="copy(K.revealed['${k.id}'])">Copy</button><button class="btn" onclick="delete K.revealed['${k.id}'];renderKeys(true)">Hide</button>`:`<button class="btn" ${canReveal?"":"disabled title='Make an admin key or set up two-step codes to show keys again'"} onclick="K.revealFor='${k.id}';K.err='';renderKeys(true)">Show</button>`;
     h+=`<button class="btn" onclick="K.editing='${k.id}';renderKeys(true)">Edit</button>`;
     h+=K.del===k.id?`<button class="btn danger" onclick="keyAct('keys/${k.id}/delete',{},'Key deleted: apps using it are refused now')">Yes, delete</button><button class="btn" onclick="K.del=null;renderKeys(true)">Keep</button>`:`<button class="btn" onclick="K.del='${k.id}';renderKeys(true)">Delete</button>`;
@@ -465,24 +494,29 @@ function renderKeys(force){
   }
   area.innerHTML=h;
   let g=`<div class="row" style="gap:10px;margin:0 0 6px"><b>Admin key</b><span class="pill" style="color:${sec.admin_key_set?"var(--mint)":"var(--amber)"}">${sec.admin_key_set?"Set":"Not set"}</span></div><p class="ep-sub">Opens this panel from other devices (on the PC running LocalAPI it opens without one) and shows API keys again. It is shown once, when it's made: LocalAPI keeps only a fingerprint of it.</p>`;
-  if(K.freshAdmin)g+=onceHtml("Your new admin key",K.freshAdmin,"Copy it somewhere safe now: it won't be shown again. This browser remembers it for this panel.").replace("data-done",'data-done onclick="K.freshAdmin=null;renderKeys(true)"');
+  if(K.freshAdmin)g+=onceHtml("Your new admin key",K.freshAdmin,"Copy it somewhere safe now: it won't be shown again. This browser remembers it for this panel.",K.freshAdminNew).replace("data-done",'data-done onclick="K.freshAdmin=null;renderKeys(true)"');
   g+=`<div class="row" style="gap:8px;margin:8px 0">${sec.admin_key_set?`<span class="ep-sub">Starts with</span><span class="mono" style="color:var(--cyan)">${esc(sec.admin_key_hint)}</span>`:""}`;
   g+=K.confirmAdmin?`<span class="ep-sub" style="color:var(--amber)">The old key stops working.</span><button class="btn primary" onclick="makeAdmin()">Make new key</button><button class="btn" onclick="K.confirmAdmin=false;renderKeys(true)">Cancel</button>`:`<button class="btn" onclick="${sec.admin_key_set?"K.confirmAdmin=true;renderKeys(true)":"makeAdmin()"}">${sec.admin_key_set?"Replace":"Make admin key"}</button>${sec.admin_key_set?`<button class="btn" onclick="removeAdmin()">Remove</button>`:""}`;
-  g+=`</div><hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><div class="row" style="gap:10px;margin:0 0 6px"><b>Two-step codes</b><span class="pill" style="color:${sec.totp_enabled?"var(--mint)":"var(--muted)"}">${sec.totp_enabled?"On":"Off"}</span></div><p class="ep-sub">Use the 6-digit codes of an authenticator app on your phone to show API keys again, instead of the admin key.</p>`;
+  g+=`</div><hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><div class="row" style="gap:10px;margin:0 0 6px"><b>Two-step codes</b><span class="pill ${sec.totp_enabled&&K.totpCelebrate?"burst":""}" style="color:${sec.totp_enabled?"var(--mint)":"var(--muted)"}">${sec.totp_enabled?"On":"Off"}</span></div><p class="ep-sub">Use the 6-digit codes of an authenticator app on your phone to show API keys again, instead of the admin key.</p>`;
   if(sec.totp_enabled){g+=K.offOpen?`<div class="row" style="gap:8px;margin-top:8px"><input type="password" id="off-in" placeholder="${sec.admin_key_set?"admin key or 6-digit code":"6-digit code"}" style="max-width:260px"><button class="btn" onclick="totpOff()">Turn off</button><button class="btn" onclick="K.offOpen=false;renderKeys(true)">Cancel</button><span class="ep-sub" style="color:var(--red)">${esc(K.err)}</span></div>`:`<button class="btn" onclick="K.offOpen=true;K.err='';renderKeys(true)">Turn off two-step codes</button>`}
   else if(K.totp){g+=`<div class="row" style="gap:18px;align-items:flex-start;margin-top:8px">${qrSvg(K.totp.qr)}<div><p style="margin:0 0 6px">1. Scan this with an authenticator app, or type the setup key:</p><span class="url mono" onclick="copy('${esc(K.totp.secret)}')">${esc(K.totp.secret)} <small>Copy</small></span><p style="margin:12px 0 6px">2. Type the 6-digit code it shows:</p><div class="row" style="gap:8px"><input type="text" id="totp-in" class="mono" placeholder="123456" style="max-width:120px" onkeydown="if(event.key==='Enter')totpConfirm()"><button class="btn primary" onclick="totpConfirm()">Turn on</button><button class="btn" onclick="totpCancel()">Cancel</button></div></div></div>`}
   else g+=`<button class="btn" onclick="totpStart()">Set up two-step codes</button>`;
   adm.innerHTML=g;
+  // One-off motion plays once; later redraws stay still.
+  if(K.fresh&&K.fresh.isNew)decodeInto(area.querySelector(".once [data-key]"),K.fresh.key,450);
+  if(K.freshAdmin&&K.freshAdminNew)decodeInto(adm.querySelector(".once [data-key]"),K.freshAdmin,450);
+  if(K.decodeId&&K.revealed[K.decodeId])decodeInto(area.querySelector(`[data-reveal="${K.decodeId}"]`),K.revealed[K.decodeId]);
+  if(K.fresh)K.fresh.isNew=false;K.freshAdminNew=false;K.newAnim=false;K.totpCelebrate=false;K.decodeId=null;
 }
 function qrSvg(rows){const n=rows.length,q=4,s=n+q*2;let p="";rows.forEach((r,y)=>r.forEach((d,x)=>{if(d)p+=`M${x+q} ${y+q}h1v1h-1z`}));return `<svg viewBox="0 0 ${s} ${s}" width="${s*5}" height="${s*5}" style="background:#fff;border-radius:8px;flex:none" shape-rendering="crispEdges"><path d="${p}" fill="#000"/></svg>`}
 async function keyAct(path,body,msg){try{const r=await api(path,body);if(msg)toast(msg,"var(--mint)");K.del=null;K.editing=null;await refresh();renderKeys(true);return r}catch(e){toast(e.message,"var(--red)")}}
-async function makeKey(){const s=readScope("nk");try{const r=await api("keys",{name:$("nk-name").value.trim(),all_endpoints:s.all,endpoints:s.endpoints});K.fresh={name:r.key.name,key:r.key.key};K.newOpen=false;toast(`API key "${r.key.name}" made`,"var(--mint)");await refresh();renderKeys(true)}catch(e){toast(e.message,"var(--red)")}}
+async function makeKey(){const s=readScope("nk");try{const r=await api("keys",{name:$("nk-name").value.trim(),all_endpoints:s.all,endpoints:s.endpoints});K.fresh={name:r.key.name,key:r.key.key,isNew:true};K.newOpen=false;toast(`API key "${r.key.name}" made`,"var(--mint)");await refresh();renderKeys(true)}catch(e){toast(e.message,"var(--red)")}}
 async function saveKey(id){const s=readScope("ek");await keyAct("keys/"+id,{name:$("ek-name").value.trim(),all_endpoints:s.all,endpoints:s.endpoints},"Key saved")}
-async function revealKey(id){const v=$("rv-in").value;try{const r=await api("keys/"+id+"/reveal",proofOf(v));K.revealed[id]=r.key;K.revealFor=null;K.err=""}catch(e){K.err=e.message}renderKeys(true)}
-async function makeAdmin(){K.confirmAdmin=false;try{const r=await api("admin-key",{});K.freshAdmin=r.admin_key;localStorage.setItem("la-admin",r.admin_key);await refresh()}catch(e){toast(e.message,"var(--red)")}renderKeys(true)}
+async function revealKey(id){const v=$("rv-in").value;try{const r=await api("keys/"+id+"/reveal",proofOf(v));K.revealed[id]=r.key;K.decodeId=id;K.revealFor=null;K.err=""}catch(e){K.err=e.message}renderKeys(true)}
+async function makeAdmin(){K.confirmAdmin=false;try{const r=await api("admin-key",{});K.freshAdmin=r.admin_key;K.freshAdminNew=true;localStorage.setItem("la-admin",r.admin_key);await refresh()}catch(e){toast(e.message,"var(--red)")}renderKeys(true)}
 async function removeAdmin(){await keyAct("admin-key/remove",{},"Admin key removed: this panel opens on the PC running LocalAPI only");localStorage.removeItem("la-admin")}
 async function totpStart(){try{K.totp=await api("2fa/start",{})}catch(e){toast(e.message,"var(--red)")}renderKeys(true)}
-async function totpConfirm(){try{await api("2fa/confirm",{code:$("totp-in").value});K.totp=null;toast("Two-step codes are on","var(--mint)");await refresh()}catch(e){toast(e.message,"var(--red)")}renderKeys(true)}
+async function totpConfirm(){try{await api("2fa/confirm",{code:$("totp-in").value});K.totp=null;K.totpCelebrate=true;toast("Two-step codes are on","var(--mint)");await refresh()}catch(e){toast(e.message,"var(--red)")}renderKeys(true)}
 async function totpCancel(){K.totp=null;try{await api("2fa/cancel",{})}catch(e){}renderKeys(true)}
 async function totpOff(){try{await api("2fa/off",proofOf($("off-in").value));K.offOpen=false;K.err="";toast("Two-step codes are off","var(--mint)");await refresh()}catch(e){K.err=e.message}renderKeys(true)}
 async function saveSettings(){const c=JSON.parse(JSON.stringify(S.config));c.host=$("s-host").value;c.port=+$("s-port").value||c.port;c.mastermind_style=$("s-mmstyle").value;c.tailscale_https_port=+$("s-tsport").value||c.tailscale_https_port;c.mastermind_enabled=$("s-mm").classList.contains("on");c.mastermind_shared_context=$("s-shared").classList.contains("on");c.mastermind_receipts_in_text=$("s-receipts").classList.contains("on");c.https=$("s-https").classList.contains("on");c.tls_cert_file=$("s-tlscert").value.trim();c.tls_key_file=$("s-tlskey").value.trim();
@@ -543,16 +577,16 @@ const ico=(()=>{const t=(1+Math.sqrt(5))/2;const v=[[-1,t,0],[1,t,0],[-1,-t,0],[
 function rot(p,a,b){let[x,y,z]=p;let c=Math.cos(a),s=Math.sin(a);[x,z]=[x*c-z*s,x*s+z*c];c=Math.cos(b);s=Math.sin(b);[y,z]=[y*c-z*s,y*s+z*c];return[x,y,z]}
 function drawOrb(cv,t,energy){const g=cv.getContext("2d"),W=cv.width,H=cv.height,cx=W/2,cy=H/2,R=Math.min(W,H)*.3;g.clearRect(0,0,W,H);
   const halo=g.createRadialGradient(cx,cy,0,cx,cy,R*1.9);halo.addColorStop(0,`rgba(233,224,255,${.55+energy*.3})`);halo.addColorStop(.35,"rgba(205,187,255,.35)");halo.addColorStop(1,"rgba(181,163,242,0)");g.fillStyle=halo;g.beginPath();g.arc(cx,cy,R*1.9,0,7);g.fill();
-  for(let k=0;k<2;k++){g.strokeStyle=k?"rgba(222,211,255,.55)":"rgba(205,187,255,.45)";g.lineWidth=2;g.beginPath();g.ellipse(cx,cy,R*1.45,R*1.45*(.28+.1*Math.sin(t*.5+k)),t*(k?.3:-.2)+k,0,7);g.stroke();
-    const a=t*(k?1.1:-.8);g.fillStyle=k?"#ded3ff":"#e1d4ff";g.beginPath();const ex=R*1.45*Math.cos(a),ey=R*1.45*(.28+.1*Math.sin(t*.5+k))*Math.sin(a),rr=t*(k?.3:-.2)+k;g.arc(cx+ex*Math.cos(rr)-ey*Math.sin(rr),cy+ex*Math.sin(rr)+ey*Math.cos(rr),5,0,7);g.fill()}
+  for(let k=0;k<2;k++){g.strokeStyle=k?"rgba(168,220,201,.6)":"rgba(205,187,255,.45)";g.lineWidth=2;g.beginPath();g.ellipse(cx,cy,R*1.45,R*1.45*(.28+.1*Math.sin(t*.5+k)),t*(k?.3:-.2)+k,0,7);g.stroke();
+    const a=t*(k?1.1:-.8);g.fillStyle=k?"#a8dcc9":"#e1d4ff";g.beginPath();const ex=R*1.45*Math.cos(a),ey=R*1.45*(.28+.1*Math.sin(t*.5+k))*Math.sin(a),rr=t*(k?.3:-.2)+k;g.arc(cx+ex*Math.cos(rr)-ey*Math.sin(rr),cy+ex*Math.sin(rr)+ey*Math.cos(rr),5,0,7);g.fill()}
   const P=ico.v.map(p=>rot(p,t*.45,.35+Math.sin(t*.3)*.25));g.lineWidth=1.6;
-  ico.e.forEach(([i,j])=>{const a=P[i],b=P[j],d=(a[2]+b[2])/2;g.strokeStyle=`rgba(222,211,255,${.25+.5*(d+1)/2})`;g.beginPath();g.moveTo(cx+a[0]*R,cy+a[1]*R);g.lineTo(cx+b[0]*R,cy+b[1]*R);g.stroke()});
+  ico.e.forEach(([i,j])=>{const a=P[i],b=P[j],d=(a[2]+b[2])/2;{const f=(d+1)/2*.6;g.strokeStyle=`rgba(${222+(168-222)*f|0},${211+(220-211)*f|0},${255+(201-255)*f|0},${.25+.5*(d+1)/2})`}g.beginPath();g.moveTo(cx+a[0]*R,cy+a[1]*R);g.lineTo(cx+b[0]*R,cy+b[1]*R);g.stroke()});
   P.forEach(p=>{const s=3+2.5*(p[2]+1);g.fillStyle=`rgba(255,255,255,${.5+.5*(p[2]+1)/2})`;g.shadowColor="#cdbbff";g.shadowBlur=12;g.beginPath();g.arc(cx+p[0]*R,cy+p[1]*R,s,0,7);g.fill()});g.shadowBlur=0}
 function drawRoom(cv,t){const g=cv.getContext("2d"),W=cv.width,H=cv.height,cx=W/2,cy=H/2;g.clearRect(0,0,W,H);const ms=(S?.config.endpoints||[]).filter(e=>e.enabled&&e.in_mastermind);
   const halo=g.createRadialGradient(cx,cy,0,cx,cy,90);halo.addColorStop(0,"rgba(233,224,255,.9)");halo.addColorStop(.3,"rgba(205,187,255,.4)");halo.addColorStop(1,"rgba(165,146,232,0)");g.fillStyle=halo;g.beginPath();g.arc(cx,cy,90,0,7);g.fill();
   ms.forEach((m,i)=>{const a=t*.4+i/ms.length*Math.PI*2,x=cx+Math.cos(a)*200,y=cy+Math.sin(a)*90;g.strokeStyle=m.color+"88";g.lineWidth=1.5;g.beginPath();g.moveTo(cx,cy);g.lineTo(x,y);g.stroke();g.fillStyle=m.color;g.shadowColor=m.color;g.shadowBlur=18;g.beginPath();g.arc(x,y,11+3*Math.sin(t*2+i),0,7);g.fill();g.shadowBlur=0;g.fillStyle="#d9d5e3";g.font="22px Segoe UI";g.textAlign="center";g.fillText("@"+m.mention,x,y+36)})}
 function drawBackdrop(cv,t){const g=cv.getContext("2d");if(cv.width!==innerWidth||cv.height!==innerHeight){cv.width=innerWidth;cv.height=innerHeight}const W=cv.width,H=cv.height;g.fillStyle="#171717";g.fillRect(0,0,W,H);
-  [[.78,.22,"165,146,232",.10],[.4,.95,"205,187,255",.06],[.15,.2,"222,211,255",.03]].forEach(([x,y,c,a],i)=>{const px=W*(x+.03*Math.sin(t*.15+i)),py=H*(y+.03*Math.cos(t*.12+i)),r=Math.max(W,H)*.45;const gr=g.createRadialGradient(px,py,0,px,py,r);gr.addColorStop(0,`rgba(${c},${a})`);gr.addColorStop(1,`rgba(${c},0)`);g.fillStyle=gr;g.fillRect(0,0,W,H)});
+  [[.78,.22,"165,146,232",.10],[.4,.95,"168,220,201",.075],[.15,.2,"222,211,255",.03]].forEach(([x,y,c,a],i)=>{const px=W*(x+.03*Math.sin(t*.15+i)),py=H*(y+.03*Math.cos(t*.12+i)),r=Math.max(W,H)*.45;const gr=g.createRadialGradient(px,py,0,px,py,r);gr.addColorStop(0,`rgba(${c},${a})`);gr.addColorStop(1,`rgba(${c},0)`);g.fillStyle=gr;g.fillRect(0,0,W,H)});
   g.fillStyle="rgba(255,255,255,.05)";for(let x=10;x<W;x+=26)for(let y=10;y<H;y+=26)g.fillRect(x,y,1.2,1.2)}
 let last=0;function frame(ts){const t=ts/1000;if(ts-last>30){last=ts;drawBackdrop($("backdrop"),t);const busyE=(S?.backends||[]).some(b=>b.busy>0)||busy?1:0;if(page==="overview")drawOrb($("orb"),t,busyE);drawOrb($("logo"),t*1.3,0);const rc=$("roomc");if(rc&&page==="mastermind")drawRoom(rc,t)}requestAnimationFrame(frame)}
 requestAnimationFrame(frame);

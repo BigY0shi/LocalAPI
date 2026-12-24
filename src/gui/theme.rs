@@ -1,6 +1,7 @@
 //! Colours and the dark look: the lilac palette. Charcoal background (#171717), #1F1F1F
-//! surfaces, #EDEDED text, and pastel purples of different depths for live, ready and hairlines.
-//! A pastel mint marks success. Warnings and errors keep a soft amber and rose so problems still stand out.
+//! surfaces, #EDEDED text, and pastel purples of different depths for ready, buttons and hairlines.
+//! A pastel mint is the second accent (running, online, addresses, switches on, success).
+//! Warnings and errors keep a soft amber and rose so problems still stand out.
 
 use egui::{Color32, CornerRadius, FontFamily, FontId, Stroke, TextStyle, Visuals};
 
@@ -20,9 +21,10 @@ pub const INDIGO: Color32 = Color32::from_rgb(0xA5, 0x92, 0xE8);
 /// Live: the lightest purple.
 pub const PURPLE: Color32 = Color32::from_rgb(0xCD, 0xBB, 0xFF);
 pub const CYAN: Color32 = Color32::from_rgb(0xDE, 0xD3, 0xFF);
-/// "Running / OK" uses the live purple.
-pub const GREEN: Color32 = Color32::from_rgb(0xCD, 0xBB, 0xFF);
-/// Success: a pastel mint for things that went right (saved, signed in, shared, passed).
+/// "Running / OK / online": the pastel mint.
+pub const GREEN: Color32 = MINT;
+/// The second accent, about a third of the colour on screen: running and online states,
+/// addresses you copy, switches that are on, the selected page, success.
 pub const MINT: Color32 = Color32::from_rgb(0xA8, 0xDC, 0xC9);
 pub const AMBER: Color32 = Color32::from_rgb(0xF2, 0xD2, 0x9B);
 pub const RED: Color32 = Color32::from_rgb(0xF2, 0xA7, 0xB5);

@@ -116,6 +116,14 @@ pub struct KeysView {
     pub totp: Option<(String, Vec<Vec<bool>>)>,
     pub totp_code: String,
     pub totp_off_open: bool,
+    /// When things happened, for their one-off motion (seconds, as `App::now`).
+    pub fresh_at: Option<f64>,
+    pub fresh_admin_at: Option<f64>,
+    /// What was just copied from a show-once card, and when.
+    pub copied: Option<(String, f64)>,
+    pub revealed_at: HashMap<String, f64>,
+    pub totp_on_at: Option<f64>,
+    pub new_open_at: Option<f64>,
 }
 
 pub struct App {
@@ -140,6 +148,11 @@ pub struct App {
     /// The answer from "Trust on this PC", which waits on Windows' own confirmation.
     pub trust_job: Arc<std::sync::Mutex<Option<Result<String, String>>>>,
     pub trust_running: bool,
+    /// The server card's last state, and when it changed (for its one-off burst).
+    pub srv_was: bool,
+    pub srv_flip_at: f64,
+    /// When settings were last saved (the "All changes saved" pill ticks itself in).
+    pub saved_at: f64,
     pub log_filter: String,
     pub screenshot: Option<PathBuf>,
     pub frame: u64,
@@ -186,6 +199,9 @@ impl App {
             keys: KeysView::default(),
             trust_job: Default::default(),
             trust_running: false,
+            srv_was: false,
+            srv_flip_at: -100.0,
+            saved_at: -100.0,
             log_filter: String::new(),
             screenshot,
             frame: 0,
@@ -213,6 +229,18 @@ impl App {
 
     pub fn toast(&mut self, text: impl Into<String>, color: Color32) {
         self.toasts.push(Toast { text: text.into(), color, born: self.now });
+    }
+
+    /// "All changes saved", with a tick that draws in and a soft mint pulse right after a save.
+    pub fn saved_pill(&mut self, ui: &mut egui::Ui) {
+        let age = (self.now - self.saved_at) as f32;
+        let r = fx::pill(ui, "      All changes saved", MINT);
+        let p = ui.painter();
+        fx::check(p, pos2(r.rect.left() + 15.0,r.rect.center().y), 10.0, if age < 2.0 { (age - 0.05) / 0.3 } else { 1.0 }, MINT);
+        if (0.0..0.6).contains(&age) {
+            let k = fx::ease_out(age / 0.6);
+            p.rect_stroke(r.rect.expand(k * 6.0), 12, Stroke::new(1.5f32, alpha(MINT, 0.6 * (1.0 - k))), egui::StrokeKind::Outside);
+        }
     }
 
     pub fn go(&mut self, p: Page) {
@@ -285,6 +313,7 @@ impl App {
                 self.edit_version = self.engine.config_version.load(Ordering::Relaxed);
                 self.dirty = false;
                 self.load_selected();
+                self.saved_at = self.now;
                 self.toast("Saved and applied", MINT);
                 let moved = before.host != self.edit.host || before.port != self.edit.port;
                 let tls_changed = before.https != self.edit.https
@@ -570,9 +599,9 @@ impl App {
                 let sel_y = ui.ctx().animate_value_with_time(egui::Id::new("nav-sel"), top + active_i as f32 * h, 0.28);
                 let sel = Rect::from_min_size(pos2(full.left() + 12.0, sel_y + 3.0), vec2(full.width() - 24.0, h - 6.0));
                 p.rect_filled(sel, 12, alpha(INDIGO, 0.10));
-                fx::gradient_rect(&p, sel.shrink2(vec2(10.0, 1.0)), alpha(BLUE, 0.06), alpha(PURPLE, 0.01), alpha(PURPLE, 0.01), alpha(BLUE, 0.06));
-                p.rect_filled(Rect::from_min_size(pos2(sel.left() - 4.0, sel.top() + 10.0), vec2(3.0, sel.height() - 20.0)), 2, CYAN);
-                fx::glow(&p, pos2(sel.left() - 3.0, sel.center().y), 22.0, CYAN, 0.3);
+                fx::gradient_rect(&p, sel.shrink2(vec2(10.0, 1.0)), alpha(BLUE, 0.06), alpha(MINT, 0.06), alpha(MINT, 0.06), alpha(BLUE, 0.06));
+                p.rect_filled(Rect::from_min_size(pos2(sel.left() - 4.0, sel.top() + 10.0), vec2(3.0, sel.height() - 20.0)), 2, MINT);
+                fx::glow(&p, pos2(sel.left() - 3.0, sel.center().y), 22.0, MINT, 0.35);
 
                 for (i, (pg, ic, label, hint)) in PAGES.iter().enumerate() {
                     let r = Rect::from_min_size(pos2(full.left() + 12.0, top + i as f32 * h + 3.0), vec2(full.width() - 24.0, h - 6.0));
@@ -598,9 +627,18 @@ impl App {
                 let card = Rect::from_min_size(pos2(full.left() + 14.0, full.bottom() - 112.0), vec2(full.width() - 28.0, 96.0));
                 fx::panel(&p, card, if self.server.is_some() { GREEN } else { RED });
                 let running = self.server.is_some();
-                fx::status_dot(&p, pos2(card.left() + 18.0, card.top() + 22.0), if running { GREEN } else { RED }, t, running);
+                if running != self.srv_was {
+                    self.srv_was = running;
+                    self.srv_flip_at = self.now;
+                }
+                let dot = pos2(card.left() + 18.0, card.top() + 22.0);
+                fx::status_dot(&p, dot, if running { GREEN } else { RED }, t, running);
+                // A one-off burst when the server comes up (rare, and worth noticing).
+                if running {
+                    fx::burst(&p, dot, (self.now - self.srv_flip_at) as f32, MINT, 14.0);
+                }
                 fx::text(&p, pos2(card.left() + 32.0, card.top() + 13.0), Align2::LEFT_TOP, if running { "API is running" } else { "API is stopped" }, 13.5, TEXT);
-                fx::text(&p, pos2(card.left() + 16.0, card.top() + 40.0), Align2::LEFT_TOP, &self.base_url(), 12.0, CYAN);
+                fx::text(&p, pos2(card.left() + 16.0, card.top() + 40.0), Align2::LEFT_TOP, &self.base_url(), 12.0, MINT);
                 let live: usize = self.engine.backends().iter().map(|b| b.live_sessions()).sum();
                 fx::text(
                     &p,
@@ -624,13 +662,29 @@ impl App {
         let screen = ctx.screen_rect();
         for (i, t) in self.toasts.iter().enumerate() {
             let age = (now - t.born) as f32;
-            let k = fx::ease_out(age / 0.3) * (1.0 - fx::ease_in_out((age - 3.4) / 0.6).max(0.0));
+            // In from the right edge with a small overshoot (0.4 s), out the same edge (0.35 s).
+            let (fade_in, _) = fx::pop_in(age * 0.7);
+            let slide_in = 1.0 - fx::ease_out(age / 0.4);
+            let back = (age / 0.4).clamp(0.0, 1.0);
+            let overshoot = (back * std::f32::consts::PI).sin() * (1.0 - back) * 10.0;
+            let out = fx::ease_in_out((age - 3.65) / 0.35).max(0.0);
+            let k = fade_in * (1.0 - out);
             let w = 300.0;
-            let r = Rect::from_min_size(pos2(screen.right() - w - 20.0 + (1.0 - k) * 40.0, screen.top() + 20.0 + i as f32 * 54.0), vec2(w, 44.0));
+            // Toasts below move up smoothly when one above leaves.
+            let y = ctx.animate_value_with_time(egui::Id::new(("toast-y", t.born.to_bits())), screen.top() + 20.0 + i as f32 * 54.0, 0.22);
+            let x = screen.right() - w - 20.0 + slide_in * (w + 30.0) - overshoot + out * (w + 30.0);
+            let r = Rect::from_min_size(pos2(x, y), vec2(w, 44.0));
             p.rect_filled(r, 12, alpha(PANEL, 0.96 * k));
             p.rect_stroke(r, 12, Stroke::new(1.0f32, alpha(t.color, 0.6 * k)), egui::StrokeKind::Inside);
-            p.circle_filled(pos2(r.left() + 18.0, r.center().y), 4.0, alpha(t.color, k));
-            p.text(pos2(r.left() + 32.0, r.center().y), Align2::LEFT_CENTER, &t.text, egui::FontId::proportional(13.5), alpha(TEXT, k));
+            let mark = pos2(r.left() + 18.0, r.center().y);
+            if t.color == MINT {
+                // Success: a tick draws itself in once the toast has landed.
+                p.circle_filled(mark, 9.0, alpha(MINT, 0.16 * k));
+                fx::check(&p, mark, 12.0, (age - 0.15) / 0.3, alpha(MINT, k));
+            } else {
+                p.circle_filled(mark, 4.0, alpha(t.color, k));
+            }
+            p.text(pos2(r.left() + 34.0, r.center().y), Align2::LEFT_CENTER, &t.text, egui::FontId::proportional(13.5), alpha(TEXT, k));
         }
     }
 

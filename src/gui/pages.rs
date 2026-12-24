@@ -97,19 +97,45 @@ fn scope_picker(ui: &mut Ui, all: &mut bool, scope: &mut Vec<String>, choices: &
     }
 }
 
-/// A full key shown once, with Copy.
-fn show_once(ui: &mut Ui, title: &str, key: &str, note: &str) -> (bool, bool) {
+/// A full key shown once, with Copy. `age` is seconds since it appeared (it fades in, the key
+/// decodes into place and the border glows once); `copied` is seconds since Copy was pressed.
+fn show_once(ui: &mut Ui, title: &str, key: &str, note: &str, age: f32, copied: Option<f32>) -> (bool, bool) {
     let (mut copy, mut close) = (false, false);
-    egui::Frame::default().fill(theme::mix(CARD, MINT, 0.10)).stroke(Stroke::new(1.0f32, theme::mix(LINE, MINT, 0.5))).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(12)).show(ui, |ui| {
-        ui.set_width(ui.available_width());
-        ui.label(RichText::new(title).strong().color(MINT));
-        ui.horizontal(|ui| {
-            egui::Frame::default().fill(theme::SUNKEN).corner_radius(CornerRadius::same(8)).inner_margin(Margin::symmetric(12, 6)).show(ui, |ui| mono(ui, key, TEXT));
-            copy = ui.small_button("Copy").clicked();
-            close = ui.small_button("Done").clicked();
+    let (op, _) = fx::pop_in(age);
+    let glow = (1.0 - (age / 0.9).clamp(0.0, 1.0)).powi(2);
+    let r = egui::Frame::default()
+        .fill(theme::mix(CARD, MINT, 0.10 + glow * 0.10))
+        .stroke(Stroke::new(1.0 + glow * 1.5, theme::mix(LINE, MINT, 0.5 + glow * 0.5)))
+        .corner_radius(CornerRadius::same(10))
+        .inner_margin(Margin::same(12))
+        .show(ui, |ui| {
+            ui.set_opacity(op);
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                let (c, _) = ui.allocate_exact_size(vec2(18.0, 18.0), Sense::hover());
+                fx::check(ui.painter(), c.center(), 14.0, (age - 0.1) / 0.35, MINT);
+                ui.label(RichText::new(title).strong().color(MINT));
+            });
+            ui.horizontal(|ui| {
+                let shown = fx::decode(key, (age - 0.05) / 0.45, 3.0);
+                egui::Frame::default().fill(theme::SUNKEN).corner_radius(CornerRadius::same(8)).inner_margin(Margin::symmetric(12, 6)).show(ui, |ui| mono(ui, &shown, TEXT));
+                let just = copied.is_some_and(|c| c < 1.6);
+                let label = if just { RichText::new("Copied ✓").color(MINT) } else { RichText::new("Copy") };
+                let b = ui.add(egui::Button::new(label).small().stroke(Stroke::new(1.0f32, if just { MINT } else { LINE })));
+                copy = b.clicked();
+                if let Some(c) = copied {
+                    fx::burst(ui.painter(), b.rect.center(), c, MINT, 16.0);
+                }
+                close = ui.small_button("Done").clicked();
+            });
+            ui.label(RichText::new(note).small().color(MUTED));
         });
-        ui.label(RichText::new(note).small().color(MUTED));
-    });
+    if glow > 0.01 {
+        fx::glow(ui.painter(), r.response.rect.left_center(), 40.0, MINT, glow * 0.6);
+    }
+    if age < 1.0 || copied.is_some_and(|c| c < 1.6) {
+        ui.ctx().request_repaint();
+    }
     (copy, close)
 }
 
@@ -159,6 +185,7 @@ impl App {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     if !self.keys.new_open && fx::primary_button(ui, "New API key", t).clicked() {
                         self.keys.new_open = true;
+                        self.keys.new_open_at = Some(self.now);
                         self.keys.new_name.clear();
                         self.keys.new_all = true;
                         self.keys.new_scope.clear();
@@ -176,9 +203,12 @@ impl App {
                 } else {
                     "Copy it now. Later it shows only its first characters; make an admin key or set up two-step codes to be able to show it again."
                 };
-                let (c, close) = show_once(ui, &format!("\"{name}\" is ready"), &key, note);
+                let age = (self.now - self.keys.fresh_at.unwrap_or(self.now)) as f32;
+                let copied = self.keys.copied.as_ref().filter(|(w, _)| *w == key).map(|(_, at)| (self.now - at) as f32);
+                let (c, close) = show_once(ui, &format!("\"{name}\" is ready"), &key, note, age, copied);
                 if c {
                     copy = Some(key.clone());
+                    self.keys.copied = Some((key.clone(), self.now));
                 }
                 if close {
                     self.keys.fresh = None;
@@ -186,7 +216,10 @@ impl App {
             }
             if self.keys.new_open {
                 ui.add_space(8.0);
-                egui::Frame::default().fill(theme::SUNKEN).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(12)).show(ui, |ui| {
+                // The form fades and lifts into place instead of appearing all at once.
+                let (op, _) = fx::pop_in((self.now - self.keys.new_open_at.unwrap_or(0.0)) as f32);
+                egui::Frame::default().fill(theme::SUNKEN).stroke(Stroke::new(1.0f32, theme::mix(LINE, MINT, 0.35 * op))).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(12)).show(ui, |ui| {
+                    ui.set_opacity(op);
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.label(RichText::new("Name").color(MUTED));
@@ -211,8 +244,20 @@ impl App {
                     ui.set_width(ui.available_width());
                     ui.horizontal(|ui| {
                         ui.vertical(|ui| {
-                            ui.label(RichText::new(&k.name).strong().color(TEXT));
-                            let shown = self.keys.revealed.get(&k.id).cloned().unwrap_or_else(|| k.key.clone());
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new(&k.name).strong().color(TEXT));
+                                if k.last_used_ms > 0 && localapi::keys::now_ms().saturating_sub(k.last_used_ms) < 10 * 60_000 {
+                                    fx::pill(ui, "in use", MINT);
+                                }
+                            });
+                            // A key shown again decodes into place over a third of a second.
+                            let shown = match self.keys.revealed.get(&k.id) {
+                                Some(full) => {
+                                    let at = self.keys.revealed_at.get(&k.id).copied().unwrap_or(0.0);
+                                    fx::decode(full, ((self.now - at) / 0.35) as f32, k.created_ms as f32 % 97.0)
+                                }
+                                None => k.key.clone(),
+                            };
                             mono(ui, &shown, if self.keys.revealed.contains_key(&k.id) { MINT } else { CYAN });
                             ui.label(RichText::new(format!("{} · made {} · last used {}", scope_text(k, &choices), ago(k.created_ms / 1000), ago(k.last_used_ms / 1000))).small().color(MUTED));
                         });
@@ -309,6 +354,7 @@ impl App {
             KeyAct::Create => match self.engine.create_key(&self.keys.new_name, self.keys.new_all, &self.keys.new_scope) {
                 Ok(k) => {
                     self.keys.fresh = Some((k.name.clone(), k.key.clone()));
+                    self.keys.fresh_at = Some(self.now);
                     self.keys.new_open = false;
                     self.toast(format!("API key \"{}\" made", k.name), MINT);
                 }
@@ -335,6 +381,7 @@ impl App {
             }
             KeyAct::Reveal(id) => match self.engine.reveal_key(&id, &proof(&self.keys.proof)) {
                 Ok(full) => {
+                    self.keys.revealed_at.insert(id.clone(), self.now);
                     self.keys.revealed.insert(id, full);
                     self.keys.reveal_for = None;
                     self.keys.proof.clear();
@@ -355,6 +402,7 @@ impl App {
             KeyAct::TotpConfirm => match self.engine.totp_confirm(&self.keys.totp_code) {
                 Ok(()) => {
                     self.keys.totp = None;
+                    self.keys.totp_on_at = Some(self.now);
                     self.keys.totp_code.clear();
                     self.toast("Two-step codes are on", MINT);
                 }
@@ -391,8 +439,11 @@ impl App {
             ui.label(RichText::new("Opens the web panel from other devices (on this PC it opens without one) and shows API keys again. It is shown once, when it's made: LocalAPI keeps only a fingerprint of it.").small().color(MUTED));
             ui.add_space(6.0);
             if let Some(k) = self.keys.fresh_admin.clone() {
-                let (c, close) = show_once(ui, "Your new admin key", &k, "Copy it somewhere safe now: it won't be shown again. If it's lost, make a new one here.");
+                let age = (self.now - self.keys.fresh_admin_at.unwrap_or(self.now)) as f32;
+                let copied = self.keys.copied.as_ref().filter(|(w, _)| *w == k).map(|(_, at)| (self.now - at) as f32);
+                let (c, close) = show_once(ui, "Your new admin key", &k, "Copy it somewhere safe now: it won't be shown again. If it's lost, make a new one here.", age, copied);
                 if c {
+                    self.keys.copied = Some((k.clone(), self.now));
                     copy = Some(k);
                 }
                 if close {
@@ -431,7 +482,13 @@ impl App {
             ui.add_space(8.0);
             ui.horizontal(|ui| {
                 ui.label(RichText::new("Two-step codes").size(15.0).strong().color(TEXT));
-                fx::pill(ui, if cfg.totp_enabled { "On" } else { "Off" }, if cfg.totp_enabled { MINT } else { FAINT });
+                let pill = fx::pill(ui, if cfg.totp_enabled { "On" } else { "Off" }, if cfg.totp_enabled { MINT } else { FAINT });
+                // Turning two-step codes on is rare and worth a small celebration.
+                if let Some(at) = self.keys.totp_on_at.filter(|_| cfg.totp_enabled) {
+                    let age = (self.now - at) as f32;
+                    fx::burst(&ui.painter().clone().with_layer_id(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("burst"))), pill.rect.center(), age, MINT, 20.0);
+                    fx::burst(&ui.painter().clone().with_layer_id(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("burst"))), pill.rect.center(), age - 0.15, PURPLE, 30.0);
+                }
             });
             ui.label(RichText::new("Use the 6-digit codes of an authenticator app on your phone to show API keys again, instead of the admin key.").small().color(MUTED));
             ui.add_space(6.0);
@@ -490,7 +547,10 @@ impl App {
         if make {
             self.keys.confirm_admin = false;
             match self.engine.generate_admin_key() {
-                Ok(k) => self.keys.fresh_admin = Some(k),
+                Ok(k) => {
+                    self.keys.fresh_admin = Some(k);
+                    self.keys.fresh_admin_at = Some(self.now);
+                }
                 Err(e) => self.toast(e, RED),
             }
         }
@@ -551,7 +611,7 @@ impl App {
                 let https = self.base_url();
                 let http = self.http_url();
                 egui::Grid::new("https-urls").num_columns(3).spacing([12.0, 6.0]).show(ui, |ui| {
-                    for (label, u, c) in [("Encrypted", &https, CYAN), ("Plain", &http, MUTED)] {
+                    for (label, u, c) in [("Encrypted", &https, MINT), ("Plain", &http, MUTED)] {
                         ui.label(RichText::new(label).small().color(MUTED));
                         egui::Frame::default().fill(theme::SUNKEN).corner_radius(CornerRadius::same(8)).inner_margin(Margin::symmetric(12, 5)).show(ui, |ui| mono(ui, u, c));
                         if ui.small_button("Copy").clicked() {
@@ -697,7 +757,7 @@ impl App {
                             Some(s) if s.serving => {
                                 let url = format!("{}/v1", s.url.clone().unwrap_or_default());
                                 ui.horizontal(|ui| {
-                                    let r = ui.add(egui::Label::new(RichText::new(&url).monospace().size(12.5).color(CYAN)).sense(Sense::click()));
+                                    let r = ui.add(egui::Label::new(RichText::new(&url).monospace().size(12.5).color(MINT)).sense(Sense::click()));
                                     if r.on_hover_text("Copy").clicked() {
                                         copy = Some(url.clone());
                                     }
@@ -783,9 +843,9 @@ impl App {
                             let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.15);
                             let p = ui.painter();
                             p.rect_filled(r, 9, theme::mix(theme::SUNKEN, CARD_HI, h));
-                            p.rect_stroke(r, 9, Stroke::new(1.0f32, theme::mix(LINE, CYAN, h)), egui::StrokeKind::Inside);
+                            p.rect_stroke(r, 9, Stroke::new(1.0f32, theme::mix(LINE, MINT, h)), egui::StrokeKind::Inside);
                             fx::status_dot(p, pos2(r.left() + 16.0, r.center().y), if running { GREEN } else { RED }, t, running);
-                            p.text(pos2(r.left() + 30.0, r.center().y), Align2::LEFT_CENTER, format!("{url}/v1"), egui::FontId::monospace(13.0), CYAN);
+                            p.text(pos2(r.left() + 30.0, r.center().y), Align2::LEFT_CENTER, format!("{url}/v1"), egui::FontId::monospace(13.0), MINT);
                             p.text(pos2(r.right() - 12.0, r.center().y), Align2::RIGHT_CENTER, "Copy", egui::FontId::proportional(12.0), theme::mix(MUTED, TEXT, h));
                             if resp.clicked() {
                                 copy = true;
@@ -838,7 +898,7 @@ impl App {
             ("Endpoints on", enabled as f32, backends.len().max(1) as f32, BLUE, format!("of {}", backends.len())),
             ("Live sessions", live as f32, (enabled * 2).max(1) as f32, GREEN, "kept warm".to_string()),
             ("Requests", reqs as f32, (reqs.max(10)) as f32 * 1.2, PURPLE, format!("{} tokens", tokens)),
-            ("Uptime", (self.engine.uptime_secs() as f32 / 60.0).min(60.0), 60.0, CYAN, uptime(self.engine.uptime_secs())),
+            ("Uptime", (self.engine.uptime_secs() as f32 / 60.0).min(60.0), 60.0, MINT, uptime(self.engine.uptime_secs())),
         ];
         ui.horizontal(|ui| {
             let gap = 14.0;
@@ -958,11 +1018,11 @@ impl App {
                     fx::text(p, pos2(inner.left() + 42.0, inner.top() + 22.0), Align2::LEFT_TOP, &c.sub, 11.5, MUTED);
                     fx::status_dot(p, pos2(inner.right() - 6.0, inner.top() + 10.0), sc, t, matches!(c.status, Status::Live | Status::Working));
                     fx::text(p, pos2(inner.right() - 18.0, inner.top() + 3.0), Align2::RIGHT_TOP, c.status.label(), 11.5, sc);
-                    p.text(pos2(inner.left(), inner.top() + 50.0), Align2::LEFT_TOP, &c.path, egui::FontId::monospace(12.0), CYAN);
+                    p.text(pos2(inner.left(), inner.top() + 50.0), Align2::LEFT_TOP, &c.path, egui::FontId::monospace(12.0), MINT);
                     fx::text(p, pos2(inner.left(), inner.top() + 70.0), Align2::LEFT_TOP, &c.style, 11.5, theme::mix(MUTED, c.color, 0.5));
                     let spark = Rect::from_min_max(pos2(inner.left(), inner.bottom() - 34.0), pos2(inner.right() - 80.0, inner.bottom()));
                     if c.id.is_some() {
-                        fx::sparkline(p, spark, &c.lat, c.color);
+                        fx::sparkline(p, spark, &c.lat, theme::mix(c.color, MINT, 0.7));
                         fx::text(p, pos2(inner.right(), inner.bottom() - 30.0), Align2::RIGHT_TOP, &format!("{}", c.reqs), 20.0, TEXT);
                         fx::text(p, pos2(inner.right(), inner.bottom() - 8.0), Align2::RIGHT_TOP, "requests", 10.5, MUTED);
                     } else {
@@ -1036,17 +1096,17 @@ impl App {
             ui,
             150.0,
             |p, r| {
-                fx::panel(p, r, CYAN);
+                fx::panel(p, r, MINT);
                 let c = pos2(r.right() - 110.0, r.center().y);
                 // Big radar.
                 for k in 1..=3 {
-                    p.circle_stroke(c, 18.0 * k as f32, Stroke::new(1.0f32, alpha(CYAN, 0.18)));
+                    p.circle_stroke(c, 18.0 * k as f32, Stroke::new(1.0f32, alpha(MINT, 0.18)));
                 }
                 let speed = if scanning { 4.0 } else { 0.8 };
                 let a = t * speed;
                 for i in 0..24 {
                     let aa = a - i as f32 * 0.035;
-                    p.line_segment([c, c + vec2(aa.cos(), aa.sin()) * 54.0], Stroke::new(2.0f32, alpha(CYAN, 0.5 - i as f32 * 0.02)));
+                    p.line_segment([c, c + vec2(aa.cos(), aa.sin()) * 54.0], Stroke::new(2.0f32, alpha(MINT, 0.5 - i as f32 * 0.02)));
                 }
                 for (k, d) in found.iter().filter(|d| d.found).enumerate() {
                     let ang = k as f32 * 2.1 + 0.6;
@@ -1184,7 +1244,7 @@ impl App {
                 }
                 fx::pill(ui, "Unsaved changes", AMBER);
             } else {
-                fx::pill(ui, "All changes saved", MINT);
+                self.saved_pill(ui);
             }
         });
         ui.add_space(12.0);
@@ -1223,7 +1283,7 @@ impl App {
                     ui.set_width(214.0);
                     ui.label(RichText::new("Mastermind").strong().color(TEXT));
                     ui.label(RichText::new("All models answer; @name singles one out.").small().color(MUTED));
-                    mono(ui, &format!("{base}/mastermind/v1"), CYAN);
+                    mono(ui, &format!("{base}/mastermind/v1"), MINT);
                     mono(ui, "model: \"mastermind\"", MUTED);
                 });
             });
@@ -1264,7 +1324,7 @@ impl App {
                         ui.set_width(ui.available_width());
                         ui.horizontal(|ui| {
                             ui.label(RichText::new("Base URL").small().color(MUTED));
-                            mono(ui, &addr, CYAN);
+                            mono(ui, &addr, MINT);
                             if ui.small_button("Copy").clicked() {
                                 ui.ctx().copy_text(addr.clone());
                             }
@@ -1925,7 +1985,7 @@ impl App {
 
         self.tailscale_card(ui, t);
         ui.add_space(8.0);
-        card_frame(CYAN).show(ui, |ui| {
+        card_frame(MINT).show(ui, |ui| {
             ui.set_width(ui.available_width());
             ui.label(RichText::new("Tailscale details").size(15.0).strong().color(TEXT));
             ui.label(RichText::new("LocalAPI stays on this computer only; Tailscale shares it privately with your own devices on its own port, so anything else you already share over Tailscale is left as it is.").small().color(MUTED));

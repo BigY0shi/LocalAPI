@@ -58,7 +58,7 @@ pub fn backdrop(p: &Painter, r: Rect, t: f32) {
     let c1 = pos2(r.left() + r.width() * (0.72 + 0.06 * (t * 0.11).sin()), r.top() + r.height() * (0.18 + 0.05 * (t * 0.07).cos()));
     let c2 = pos2(r.left() + r.width() * (0.22 + 0.05 * (t * 0.09).cos()), r.top() + r.height() * (0.86 + 0.04 * (t * 0.13).sin()));
     glow(p, c1, r.width().max(r.height()) * 0.42, INDIGO, 0.10);
-    glow(p, c2, r.width().max(r.height()) * 0.36, PURPLE, 0.06);
+    glow(p, c2, r.width().max(r.height()) * 0.36, MINT, 0.075);
     let step = 28.0;
     let mut y = r.top() + 14.0;
     while y < r.bottom() {
@@ -220,11 +220,11 @@ pub fn orb(p: &Painter, center: Pos2, radius: f32, t: f32, energy: f32) {
     }
     for (pt, z) in &proj {
         let front = (z + 1.0) * 0.5;
-        glow(p, *pt, 9.0 * (0.5 + front), CYAN, 0.5 * front);
+        glow(p, *pt, 9.0 * (0.5 + front), mix(CYAN, MINT, front * 0.6), 0.5 * front);
         p.circle_filled(*pt, 1.5 + front * 2.2, alpha(Color32::WHITE, 0.4 + front * 0.6));
     }
     // Orbit rings, tilted in 3D, with travelling sparks.
-    for (k, (tilt, speed, col)) in [(1.1f32, 0.9f32, CYAN), (0.55, -0.6, PURPLE)].iter().enumerate() {
+    for (k, (tilt, speed, col)) in [(1.1f32, 0.9f32, CYAN), (0.55, -0.6, MINT)].iter().enumerate() {
         let n = 64;
         let mut pts = vec![];
         for i in 0..=n {
@@ -257,7 +257,7 @@ pub fn icon(p: &Painter, r: Rect, kind: Icon, t: f32, act: f32) {
     let c = r.center();
     let s = r.width().min(r.height()) * 0.5;
     let col = mix(MUTED, Color32::WHITE, act);
-    let acc = mix(alpha(BLUE, 0.7), CYAN, act);
+    let acc = mix(alpha(BLUE, 0.7), MINT, act);
     let speed = 0.6 + act * 1.4;
     let st = Stroke::new(1.6f32, col);
     match kind {
@@ -345,19 +345,95 @@ pub fn toggle(ui: &mut Ui, on: &mut bool) -> Response {
         resp.mark_changed();
     }
     let k = ui.ctx().animate_bool_with_time(resp.id, *on, 0.18);
+    let down = ui.ctx().animate_bool_with_time(resp.id.with("down"), resp.is_pointer_button_down_on(), 0.08);
     let p = ui.painter();
-    let track = mix(Color32::from_rgb(0x3A, 0x36, 0x45), INDIGO, k);
+    let track = mix(Color32::from_rgb(0x3A, 0x36, 0x45), mix(INDIGO, MINT, 0.85), k);
     p.rect_filled(rect, 12, track);
     if k > 0.0 {
-        gradient_rect(p, rect.shrink(3.0), alpha(INDIGO, 0.25 * k), alpha(PURPLE, 0.45 * k), alpha(PURPLE, 0.45 * k), alpha(INDIGO, 0.25 * k));
+        gradient_rect(p, rect.shrink(3.0), alpha(mix(INDIGO, MINT, 0.5), 0.35 * k), alpha(MINT, 0.85 * k), alpha(MINT, 0.85 * k), alpha(mix(INDIGO, MINT, 0.5), 0.35 * k));
     }
     let x = egui::lerp(rect.left() + 11.5..=rect.right() - 11.5, k);
     let knob = pos2(x, rect.center().y);
     if resp.hovered() {
-        glow(ui.painter(), knob, 18.0, CYAN, 0.6);
+        glow(ui.painter(), knob, 18.0, if *on { MINT } else { CYAN }, 0.6);
     }
-    ui.painter().circle_filled(knob, 8.5, mix(TEXT, ON_ACCENT, k));
+    // The knob stretches while it travels and while pressed, then settles round.
+    let travel = (k * (1.0 - k) * 4.0).clamp(0.0, 1.0);
+    let w = 8.5 + travel * 3.0 + down * 2.0;
+    let h = 8.5 - travel * 0.8 - down * 0.6;
+    ui.painter().rect_filled(Rect::from_center_size(knob, vec2(w * 2.0, h * 2.0)), h as u8, mix(TEXT, ON_ACCENT, k));
     resp
+}
+
+/// How far a press has gone in (0..1), for a quick "pushed in" look (about 80 ms).
+pub fn pressed(ui: &Ui, resp: &Response) -> f32 {
+    ui.ctx().animate_bool_with_time(resp.id.with("press"), resp.is_pointer_button_down_on(), 0.08)
+}
+
+/// A rectangle shrunk toward its centre by `s` (0.03 = 3 %).
+pub fn squeeze(r: Rect, s: f32) -> Rect {
+    Rect::from_center_size(r.center(), r.size() * (1.0 - s))
+}
+
+/// A one-off celebration for rare good moments: two rings and eight sparks that fly out and
+/// fade over 0.7 s. `age` is seconds since it started.
+pub fn burst(p: &Painter, c: Pos2, age: f32, color: Color32, size: f32) {
+    if !(0.0..0.7).contains(&age) {
+        return;
+    }
+    let k = ease_out(age / 0.7);
+    let fade = 1.0 - k;
+    p.circle_stroke(c, size * (0.4 + k * 1.1), Stroke::new(2.0f32 * fade + 0.5, alpha(color, 0.8 * fade)));
+    p.circle_stroke(c, size * (0.2 + k * 0.7), Stroke::new(1.0f32, alpha(color, 0.5 * fade)));
+    for i in 0..8 {
+        let a = i as f32 * TAU / 8.0 + 0.3;
+        let d = vec2(a.cos(), a.sin());
+        let from = c + d * size * (0.5 + k * 0.6);
+        let to = c + d * size * (0.6 + k * 1.2);
+        p.line_segment([from, to], Stroke::new(2.0f32, alpha(if i % 2 == 0 { color } else { PURPLE }, fade)));
+    }
+    glow(p, c, size * 1.4, color, 0.7 * fade);
+}
+
+/// A tick that draws itself in over `k` 0..1 (for "done" moments).
+pub fn check(p: &Painter, c: Pos2, size: f32, k: f32, color: Color32) {
+    let a = c + vec2(-0.45, 0.02) * size;
+    let b = c + vec2(-0.12, 0.34) * size;
+    let d = c + vec2(0.48, -0.32) * size;
+    let k = ease_out(k);
+    let st = Stroke::new(2.2f32, color);
+    let first = (k / 0.4).min(1.0);
+    p.line_segment([a, a + (b - a) * first], st);
+    if k > 0.4 {
+        let second = (k - 0.4) / 0.6;
+        p.line_segment([b, b + (d - b) * second], st);
+    }
+}
+
+/// Text that "decodes" from random characters into itself as `k` goes 0..1 (left to right).
+pub fn decode(text: &str, k: f32, seed: f32) -> String {
+    const GLYPHS: &[u8] = b"0123456789abcdef";
+    let n = text.chars().count();
+    let shown = (ease_out(k) * n as f32).round() as usize;
+    text.chars()
+        .enumerate()
+        .map(|(i, c)| {
+            if i < shown || c == '-' || c == '…' {
+                c
+            } else {
+                let h = ((i as f32 * 12.9898 + seed * 78.233).sin() * 43758.547).fract().abs();
+                GLYPHS[(h * 16.0) as usize % 16] as char
+            }
+        })
+        .collect()
+}
+
+/// How a surface that just appeared should look at `age` seconds: (opacity, scale) settling
+/// over 0.28 s from 0 % / 96 % with a slight overshoot.
+pub fn pop_in(age: f32) -> (f32, f32) {
+    let t = (age / 0.28).clamp(0.0, 1.0);
+    let back = 1.0 + 2.2 * (t - 1.0).powi(3) + 1.2 * (t - 1.0).powi(2);
+    (ease_out(t), 0.96 + 0.04 * back)
 }
 
 /// A labelled switch row.
@@ -382,16 +458,19 @@ pub fn primary_button(ui: &mut Ui, text: &str, t: f32) -> Response {
     let size = vec2(galley.size().x + 36.0, 36.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.15);
+    let down = pressed(ui, &resp);
     let p = ui.painter();
-    let r = rect.translate(vec2(0.0, -h * 1.5));
+    let r = squeeze(rect.translate(vec2(0.0, -h * 1.5 * (1.0 - down))), 0.03 * down);
     if h > 0.0 {
-        glow(p, r.center(), r.width() * 0.7, PURPLE, 0.5 * h);
+        glow(p, r.center(), r.width() * 0.7, mix(PURPLE, MINT, 0.5), 0.5 * h * (1.0 - 0.5 * down));
     }
     p.rect_filled(r, 10, BLUE);
     let shift = ((t * 0.5).sin() * 0.5 + 0.5) * 0.4;
-    gradient_rect(p, r.shrink2(vec2(6.0, 0.0)), mix(BLUE, INDIGO, shift), mix(INDIGO, PURPLE, 0.6 + shift), mix(INDIGO, PURPLE, 0.6 + shift), mix(BLUE, INDIGO, shift));
+    // Lilac on the left fading to mint on the right; the blend drifts slowly.
+    let right = mix(mix(INDIGO, PURPLE, 0.6), MINT, 0.75 + shift * 0.4);
+    gradient_rect(p, r.shrink2(vec2(6.0, 0.0)), mix(BLUE, INDIGO, shift), right, right, mix(BLUE, INDIGO, shift));
     p.rect_filled(Rect::from_min_size(r.min, vec2(8.0, r.height())), egui::CornerRadius { nw: 10, sw: 10, ne: 0, se: 0 }, mix(BLUE, INDIGO, shift));
-    p.rect_filled(Rect::from_min_size(pos2(r.right() - 8.0, r.top()), vec2(8.0, r.height())), egui::CornerRadius { nw: 0, sw: 0, ne: 10, se: 10 }, mix(INDIGO, PURPLE, 0.6 + shift));
+    p.rect_filled(Rect::from_min_size(pos2(r.right() - 8.0, r.top()), vec2(8.0, r.height())), egui::CornerRadius { nw: 0, sw: 0, ne: 10, se: 10 }, right);
     p.line_segment([r.left_top() + vec2(10.0, 1.0), r.right_top() + vec2(-10.0, 1.0)], Stroke::new(1.0f32, alpha(Color32::WHITE, 0.25 + 0.2 * h)));
     p.galley(pos2(r.center().x - galley.size().x / 2.0, r.center().y - galley.size().y / 2.0), galley, ON_ACCENT);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
@@ -404,11 +483,17 @@ pub fn ghost_button(ui: &mut Ui, text: &str) -> Response {
     let size = vec2(galley.size().x + 26.0, 32.0);
     let (rect, resp) = ui.allocate_exact_size(size, Sense::click());
     let h = ui.ctx().animate_bool_with_time(resp.id, resp.hovered(), 0.12);
+    let down = pressed(ui, &resp);
     let p = ui.painter();
-    p.rect_filled(rect, 9, mix(CARD_HI, Color32::from_rgb(0x34, 0x2F, 0x44), h));
-    p.rect_stroke(rect, 9, Stroke::new(1.0f32, mix(LINE, INDIGO, h)), StrokeKind::Inside);
+    let rect = squeeze(rect, 0.04 * down);
+    p.rect_filled(rect, 9, mix(mix(CARD_HI, Color32::from_rgb(0x34, 0x2F, 0x44), h), theme_press(), down * 0.6));
+    p.rect_stroke(rect, 9, Stroke::new(1.0f32, mix(mix(LINE, INDIGO, h), MINT, down)), StrokeKind::Inside);
     p.galley(pos2(rect.center().x - galley.size().x / 2.0, rect.center().y - galley.size().y / 2.0), galley, TEXT);
     resp.on_hover_cursor(egui::CursorIcon::PointingHand)
+}
+
+fn theme_press() -> Color32 {
+    mix(CARD_HI, MINT, 0.12)
 }
 
 /// A small rounded label.
