@@ -164,12 +164,35 @@ pub struct App {
     pub ts_busy: Arc<AtomicBool>,
     pub ts_result: Arc<Mutex<Option<Result<bool, String>>>>,
     pub ts_checked: f64,
+    /// The system-tray icon is up (Windows), so the window can close or minimize into it.
+    pub has_tray: bool,
+    /// Starting with Windows: on, opening straight into the tray, and a refusal to show.
+    pub startup_on: bool,
+    pub startup_tray: bool,
+    pub startup_error: Option<String>,
 }
 
 impl App {
-    pub fn new(cc: &eframe::CreationContext<'_>, engine: Arc<Engine>, screenshot: Option<PathBuf>, persist: bool) -> App {
+    pub fn new(cc: &eframe::CreationContext<'_>, engine: Arc<Engine>, screenshot: Option<PathBuf>, persist: bool, start_in_tray: bool) -> App {
         theme::apply(&cc.egui_ctx);
         let cfg = engine.config();
+        // The tray icon (not in --screenshot runs, which mustn't leave anything behind).
+        let has_tray = screenshot.is_none() && {
+            let e = engine.clone();
+            super::tray::install(cc, &crate::icon().rgba, Box::new(move || e.shutdown()))
+        };
+        if has_tray {
+            super::tray::set_options(cfg.close_to_tray, cfg.minimize_to_tray);
+            if start_in_tray {
+                // Starting with Windows: straight into the tray, before the window ever shows.
+                super::tray::hide_quietly();
+            }
+        } else if start_in_tray {
+            // No tray to wait in: show the window after all.
+            cc.egui_ctx.send_viewport_cmd(egui::ViewportCommand::Visible(true));
+        }
+        let startup_on = screenshot.is_none() && localapi::startup::enabled();
+        let startup_tray = startup_on && localapi::startup::opens_in_tray();
         let mut app = App {
             edit_version: engine.config_version.load(Ordering::Relaxed),
             edit: cfg.clone(),
@@ -212,6 +235,10 @@ impl App {
             ts_busy: Arc::new(AtomicBool::new(false)),
             ts_result: Arc::new(Mutex::new(None)),
             ts_checked: -100.0,
+            has_tray,
+            startup_on,
+            startup_tray,
+            startup_error: None,
         };
         app.load_selected();
         // `--page <name>` (any build): open on that page, handy with --screenshot.
@@ -326,6 +353,63 @@ impl App {
                 }
             }
             Err(e) => self.toast(e, RED),
+        }
+    }
+
+    /// Close/minimize to the tray: saved and applied right away, like the endpoint switches.
+    pub fn set_tray_option(&mut self, close: Option<bool>, minimize: Option<bool>) {
+        let mut cfg = self.engine.config();
+        if let Some(v) = close {
+            cfg.close_to_tray = v;
+            self.edit.close_to_tray = v;
+        }
+        if let Some(v) = minimize {
+            cfg.minimize_to_tray = v;
+            self.edit.minimize_to_tray = v;
+        }
+        if !self.persist {
+            return;
+        }
+        match self.engine.set_config(cfg) {
+            Ok(()) => {
+                self.edit_version = self.engine.config_version.load(Ordering::Relaxed);
+                super::tray::set_options(self.edit.close_to_tray, self.edit.minimize_to_tray);
+                let msg = match (close, minimize) {
+                    (Some(true), _) => "Closing the window now keeps LocalAPI running in the tray",
+                    (Some(false), _) => "Closing the window now quits LocalAPI",
+                    (_, Some(true)) => "Minimizing now tucks LocalAPI into the tray",
+                    _ => "Minimizing now keeps LocalAPI on the taskbar",
+                };
+                let on = close.or(minimize).unwrap_or(false);
+                self.toast(msg, if on { MINT } else { CYAN });
+            }
+            Err(e) => self.toast(e, RED),
+        }
+    }
+
+    /// Start with Windows on or off (and whether it opens straight into the tray).
+    pub fn set_startup(&mut self, on: bool, tray: bool) {
+        if !self.persist {
+            self.startup_on = on;
+            self.startup_tray = tray;
+            return;
+        }
+        match localapi::startup::set(on, tray) {
+            Ok(()) => {
+                self.startup_on = localapi::startup::enabled();
+                self.startup_tray = self.startup_on && localapi::startup::opens_in_tray();
+                self.startup_error = None;
+                let msg = match (self.startup_on, self.startup_tray) {
+                    (true, true) => "LocalAPI will start in the tray when you sign in",
+                    (true, false) => "LocalAPI will open when you sign in to Windows",
+                    _ => "LocalAPI won't start by itself any more",
+                };
+                self.toast(msg, if self.startup_on { MINT } else { CYAN });
+            }
+            Err(e) => {
+                self.startup_error = Some(e.clone());
+                self.toast(e, RED);
+            }
         }
     }
 
@@ -730,6 +814,18 @@ impl eframe::App for App {
         self.now = ctx.input(|i| i.time);
         let t = self.now as f32;
         self.poll_jobs();
+        if self.has_tray {
+            if super::tray::is_hidden() {
+                // In the tray there's nothing to draw: look after background jobs now and then.
+                let cfg = self.engine.config();
+                super::tray::set_options(cfg.close_to_tray, cfg.minimize_to_tray);
+                let url = self.base_url();
+                let tip = if self.server.is_some() { format!("LocalAPI: serving at {url}") } else { "LocalAPI: the server is stopped".into() };
+                super::tray::set_tip(&tip, &url);
+                ctx.request_repaint_after(std::time::Duration::from_millis(750));
+                return;
+            }
+        }
         self.nav(ctx, t);
         egui::CentralPanel::default().frame(egui::Frame::default().fill(BG)).show(ctx, |ui| {
             let full = ui.max_rect();
@@ -763,7 +859,23 @@ impl eframe::App for App {
         });
         self.draw_toasts(ctx);
         self.handle_screenshot(ctx);
+        if self.has_tray {
+            let cfg = self.engine.config();
+            super::tray::set_options(cfg.close_to_tray, cfg.minimize_to_tray);
+            let url = self.base_url();
+            let tip = if self.server.is_some() { format!("LocalAPI: serving at {url}") } else { "LocalAPI: the server is stopped".into() };
+            super::tray::set_tip(&tip, &url);
+            // Back from the tray: this frame is drawn, so the window can appear now.
+            super::tray::reveal_if_asked();
+        }
         ctx.request_repaint();
+    }
+
+    fn on_exit(&mut self, _gl: Option<&eframe::glow::Context>) {
+        super::tray::remove();
+        if self.persist {
+            self.engine.shutdown();
+        }
     }
 }
 

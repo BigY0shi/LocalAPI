@@ -32,6 +32,7 @@ Grab `LocalAPI-<version>-windows-x64.zip` from [Releases](https://github.com/Big
 - **API keys**: make as many named keys as you like (Settings → API keys). Each opens the endpoints you tick, the Mastermind room, or all of them; apps send it as a Bearer token or `x-api-key`. A missing or unknown key gets 401, a key used on an endpoint it doesn't open gets 403, and `/v1/models` lists only what the key opens. With no keys at all, every endpoint is open. After it's made, a key shows only its first characters; the admin key or a two-step code shows it again. Keys from older versions (the shared key and per-endpoint keys) become named keys automatically.
 - **Admin key**: opens the control panel from other devices. It is shown once, when it's made; LocalAPI stores only its SHA-256 fingerprint, so a lost key is replaced, not recovered. Without an admin key, the panel opens only on the computer itself; requests forwarded through Tailscale or a proxy count as other devices.
 - **Two-step codes**: set up an authenticator app (scan the QR code, confirm one code) to show API keys again with a 6-digit code instead of the admin key. Codes can't be reused, and five wrong tries pause showing keys for a minute.
+- **System tray and startup** (Windows): a tray icon by the clock opens LocalAPI with a click; right-click it for the web panel or to quit. Settings → Window and startup can keep LocalAPI serving in the tray when you close or minimize the window, and start it when you sign in to Windows (straight into the tray if you like). Starting with Windows adds a `LocalAPI` entry to your account's startup list (`HKCU\Software\Microsoft\Windows\CurrentVersion\Run`); no administrator rights are needed. Opening LocalAPI while it's already running brings that window forward.
 
 ## Quick start
 
@@ -73,6 +74,7 @@ Needs [Rust](https://rustup.rs) 1.81 or newer.
 cargo build --release
 target/release/localapi            # the app
 target/release/localapi --serve    # headless server only (add --port 4141 to choose the port)
+target/release/localapi --tray     # start tucked away in the system tray
 ```
 
 Settings are kept in `%APPDATA%\LocalAPI\config.json` (override with `LOCALAPI_CONFIG`). Certificates are kept in `tls\` beside it (override with `LOCALAPI_TLS_DIR`).

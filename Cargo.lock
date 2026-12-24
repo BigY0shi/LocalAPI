@@ -1535,6 +1535,7 @@ dependencies = [
  "egui",
  "image",
  "qrcode",
+ "raw-window-handle",
  "rcgen",
  "ring",
  "rustls",
@@ -1542,6 +1543,7 @@ dependencies = [
  "serde_json",
  "time",
  "webpki-roots",
+ "windows-sys 0.59.0",
 ]
 
 [[package]]

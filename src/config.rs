@@ -210,6 +210,10 @@ pub struct Config {
     /// Let models see each other's previous answers in Mastermind.
     pub mastermind_shared_context: bool,
     pub start_server_on_launch: bool,
+    /// Closing the window keeps LocalAPI running in the system tray (by the clock).
+    pub close_to_tray: bool,
+    /// Minimizing the window tucks it into the system tray instead of the taskbar.
+    pub minimize_to_tray: bool,
     pub scanned_once: bool,
     /// Per Mastermind workspace: may models see each other's messages?
     pub sharing_consent: std::collections::BTreeMap<String, crate::room::Consent>,
@@ -244,6 +248,8 @@ impl Default for Config {
             mastermind_style: ApiStyle::OpenAI,
             mastermind_shared_context: true,
             start_server_on_launch: true,
+            close_to_tray: false,
+            minimize_to_tray: false,
             scanned_once: false,
             sharing_consent: Default::default(),
             mastermind_receipts_in_text: true,

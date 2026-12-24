@@ -547,6 +547,16 @@ impl Engine {
         self.logs.lock().unwrap().iter().cloned().collect()
     }
 
+    /// Before quitting: save when keys were last used and close every live session.
+    pub fn shutdown(&self) {
+        self.save_last_used();
+        for e in self.config().endpoints {
+            if let Some(b) = self.backend(&e.id) {
+                b.pool.lock().unwrap().clear();
+            }
+        }
+    }
+
     /// Close every live session of an endpoint (the next message starts fresh).
     pub fn restart(&self, id: &str) -> bool {
         if let Some(b) = self.backend(id) {

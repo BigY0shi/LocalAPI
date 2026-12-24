@@ -14,6 +14,7 @@ pub mod protocol;
 pub mod room;
 pub mod scanner;
 pub mod server;
+pub mod startup;
 pub mod tailscale;
 pub mod tls;
 pub mod tools;

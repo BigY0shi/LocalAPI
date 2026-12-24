@@ -12,10 +12,12 @@ struct Args {
     screenshot: Option<PathBuf>,
     serve: bool,
     port: Option<u16>,
+    /// Start tucked away in the system tray (used when starting with Windows).
+    tray: bool,
 }
 
 fn parse_args() -> Args {
-    let mut a = Args { screenshot: None, serve: false, port: None };
+    let mut a = Args { screenshot: None, serve: false, port: None, tray: false };
     let v: Vec<String> = std::env::args().skip(1).collect();
     let mut i = 0;
     while i < v.len() {
@@ -25,6 +27,7 @@ fn parse_args() -> Args {
                 a.screenshot = v.get(i).map(PathBuf::from);
             }
             "--serve" => a.serve = true,
+            "--tray" => a.tray = true,
             "--port" => {
                 i += 1;
                 a.port = v.get(i).and_then(|p| p.parse().ok());
@@ -69,7 +72,7 @@ fn first_run(engine: &Arc<Engine>) {
     }
 }
 
-fn icon() -> egui::IconData {
+pub fn icon() -> egui::IconData {
     let n = 64usize;
     let mut rgba = vec![0u8; n * n * 4];
     for y in 0..n {
@@ -99,6 +102,14 @@ fn icon() -> egui::IconData {
 fn main() -> eframe::Result<()> {
     let args = parse_args();
     let persist = args.screenshot.is_none();
+    // Opening LocalAPI while it already runs (say, in the tray) brings that one forward.
+    if persist && !args.serve && gui::tray::hand_off_to_running() {
+        return Ok(());
+    }
+    if persist && !args.serve && !cfg!(debug_assertions) {
+        // Starting with Windows follows this copy of LocalAPI if it was moved or rebuilt.
+        localapi::startup::refresh();
+    }
     let mut cfg = Config::load();
     if let Some(p) = args.port {
         cfg.port = p;
@@ -124,6 +135,9 @@ fn main() -> eframe::Result<()> {
         .with_inner_size([1340.0, 860.0])
         .with_min_inner_size([1040.0, 680.0])
         .with_icon(Arc::new(icon()));
+    if args.tray && shot.is_none() {
+        viewport = viewport.with_visible(false);
+    }
     if shot.is_some() {
         viewport = viewport.with_active(false);
         #[cfg(windows)]
@@ -132,5 +146,5 @@ fn main() -> eframe::Result<()> {
         }
     }
     let options = eframe::NativeOptions { viewport, ..Default::default() };
-    eframe::run_native("LocalAPI", options, Box::new(move |cc| Ok(Box::new(gui::App::new(cc, engine, shot, persist)))))
+    eframe::run_native("LocalAPI", options, Box::new(move |cc| Ok(Box::new(gui::App::new(cc, engine, shot, persist, args.tray)))))
 }

@@ -1975,6 +1975,9 @@ impl App {
         }
         ui.add_space(12.0);
 
+        self.window_card(ui);
+        ui.add_space(12.0);
+
         changed |= self.https_card(ui, t);
         ui.add_space(12.0);
 
@@ -2050,6 +2053,54 @@ impl App {
         });
         if changed {
             self.dirty = true;
+        }
+    }
+
+    /// Settings → the system tray and starting with Windows. These apply right away.
+    fn window_card(&mut self, ui: &mut Ui) {
+        let mut close = self.edit.close_to_tray;
+        let mut minimize = self.edit.minimize_to_tray;
+        let mut startup = self.startup_on;
+        let mut in_tray = self.startup_tray;
+        let (mut set_close, mut set_min, mut set_start) = (false, false, false);
+        card_frame(PURPLE).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Window and startup").size(15.0).strong().color(TEXT));
+                if self.has_tray || self.screenshot.is_some() {
+                    fx::pill(ui, "Tray icon by the clock", MINT);
+                }
+            });
+            ui.label(RichText::new("LocalAPI can keep serving your apps with its window out of the way. Its tray icon opens the window with a click; right-click it for the web panel or to quit.").small().color(MUTED));
+            ui.add_space(6.0);
+            set_close = fx::toggle_row(ui, &mut close, "Keep running in the tray when I close the window", "The server and live sessions stay up; quit from the tray icon.");
+            set_min = fx::toggle_row(ui, &mut minimize, "Minimize to the tray", "Minimizing hides LocalAPI from the taskbar; click the tray icon to bring it back.");
+            ui.add_space(4.0);
+            set_start = fx::toggle_row(ui, &mut startup, "Start LocalAPI when I sign in to Windows", "Just for your Windows account; no administrator rights needed.");
+            if startup {
+                ui.indent("startup-tray", |ui| {
+                    if fx::toggle_row(ui, &mut in_tray, "Start tucked away in the tray", "It starts serving without opening its window.") {
+                        set_start = true;
+                    }
+                });
+            }
+            if let Some(e) = &self.startup_error {
+                ui.label(RichText::new(e).small().color(RED));
+            }
+            if !self.has_tray && self.screenshot.is_none() {
+                ui.label(RichText::new("The tray icon couldn't be added on this computer, so closing and minimizing behave as usual.").small().color(AMBER));
+            }
+        });
+        if set_close {
+            self.set_tray_option(Some(close), None);
+        }
+        if set_min {
+            self.set_tray_option(None, Some(minimize));
+        }
+        if set_start {
+            // Turning it on starts in the tray by default when the tray is there.
+            let tray = if startup && !self.startup_on { self.has_tray || self.screenshot.is_some() } else { in_tray };
+            self.set_startup(startup, tray);
         }
     }
 }
