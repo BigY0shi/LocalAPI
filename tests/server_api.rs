@@ -145,6 +145,7 @@ fn openai_tool_calls_non_streaming() {
 
 #[test]
 fn api_key_is_enforced() {
+    // Older settings: one shared key plus a key of Gemini's own (moved into named keys on load).
     let (_e, s) = setup("key", |c| {
         c.api_token = "secret".into();
         c.endpoints[1].token = "gem-only".into();
@@ -157,7 +158,8 @@ fn api_key_is_enforced() {
     let gurl = format!("{}/gemini/v1/messages", s.url());
     let abody = json!({"max_tokens":10,"messages":[{"role":"user","content":"hi"}]});
     assert_eq!(post_json(&gurl, &[("x-api-key", "gem-only")], &abody, T).unwrap().status, 200);
-    assert_eq!(post_json(&url, &[("x-api-key", "gem-only")], &body, T).unwrap().status, 401);
+    // A real key, but not one that opens Claude.
+    assert_eq!(post_json(&url, &[("x-api-key", "gem-only")], &body, T).unwrap().status, 403);
 }
 
 #[test]

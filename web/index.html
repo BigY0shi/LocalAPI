@@ -265,12 +265,10 @@ label.f{display:grid;grid-template-columns:150px 1fr;gap:12px;align-items:center
     <label class="f">Its key file<input type="text" id="s-tlskey" class="mono" placeholder="empty: LocalAPI makes its own"></label>
     <p class="ep-sub">HTTPS changes take effect when LocalAPI restarts its server.</p>
   </div>
-  <h2>Keys</h2>
-  <div class="card">
-    <label class="f">API key<div class="row" style="flex-wrap:nowrap"><input type="password" id="s-api" placeholder="none (open)"><button class="btn" onclick="genKey('s-api')">Generate</button></div></label>
-    <label class="f">Admin key<div class="row" style="flex-wrap:nowrap"><input type="password" id="s-admin" placeholder="none (only this computer)"><button class="btn" onclick="genKey('s-admin')">Generate</button></div></label>
-    <p class="ep-sub">Apps send the API key as a Bearer token or x-api-key. The admin key opens this panel from other devices.</p>
-  </div>
+  <h2>API keys</h2>
+  <div class="card" id="keys-area"></div>
+  <h2>Admin key and two-step codes</h2>
+  <div class="card" id="admin-area"></div>
   <h2>Reach it from anywhere with Tailscale</h2>
   <div class="card"><p class="sub" style="margin:0 0 10px">Keep LocalAPI on this computer only and let Tailscale share it privately with your own devices:</p><label class="f">Tailscale port<input type="number" id="s-tsport" min="1" max="65535"></label><p class="ep-sub">Switch sharing on from the Overview page. It does the same as running:</p><span class="url mono" id="tscmd" title="Copy"></span><p class="ep-sub">LocalAPI gets its own Tailscale port, so anything else you already share is left as it is. Requests through Tailscale count as other devices: this panel then needs the admin key.</p></div>
   <h2>Mastermind</h2>
@@ -390,7 +388,7 @@ function renderEndpoints(){
   ${e.session_mode==="Resume"?fld("Session id","resume_id","",true):""}
   ${fld("Work folder","workdir","your home folder")}
   <label class="f">Extra settings<textarea rows="2" placeholder="NAME=value, one per line (API_KEY for model servers)" oninput="setF('env',this.value.split('\\n').filter(l=>l.includes('=')).map(l=>[l.slice(0,l.indexOf('=')).trim(),l.slice(l.indexOf('=')+1).trim()]))">${esc((e.env||[]).map(([k,v])=>k+"="+v).join("\n"))}</textarea></label>
-  <label class="f">Endpoint key<div class="row" style="flex-wrap:nowrap"><input type="password" value="${esc(e.token)}" placeholder="optional" oninput="setF('token',this.value)"><button class="btn" onclick="setF('token','la-'+rnd(),true)">Generate</button></div></label>
+  <div class="f">API keys<div class="row" style="gap:8px"><span class="ep-sub">${(()=>{const ks=S.config.api_keys||[];const o=ks.filter(k=>k.all_endpoints||k.endpoints.includes(e.id)).map(k=>esc(k.name));return !ks.length?"No API keys yet: every app on this computer can use it.":o.length?"Opened by: "+o.join(", "):"No API key opens this endpoint yet."})()}</span><button class="btn" onclick="go('settings')">Manage keys</button></div></div>
   <label class="f">Limits<div class="row" style="flex-wrap:nowrap"><span class="ep-sub">time limit (s)</span><input type="number" value="${e.timeout_secs}" style="width:100px" oninput="setF('timeout_secs',+this.value)"><span class="ep-sub">live sessions</span><input type="number" value="${e.max_sessions}" style="width:80px" oninput="setF('max_sessions',+this.value)"></div></label>
   <label class="f">Colour<div class="swatches">${COLORS.map(c=>`<span style="background:${c}" class="${e.color.toLowerCase()===c?"on":""}" onclick="setF('color','${c}',true)"></span>`).join("")}</div></label>
   <div class="row" style="margin-top:18px"><button class="btn primary" onclick="saveEndpoints()" ${editDirty?"":"disabled"}>Save changes</button><button class="btn" onclick="testEp('${e.id}',this)">Send a test message</button><button class="btn" onclick="warmEp('${e.id}')">Open a session now</button><button class="btn" onclick="restartEp('${e.id}')">Close its sessions</button><span class="grow"></span><button class="btn danger" onclick="removeEp()">Remove</button></div>`;
@@ -399,7 +397,7 @@ function setF(k,v,re){edit[sel][k]=v;editDirty=true;if(re)renderEndpoints();else
 function joinArgs(a){return(a||[]).map(x=>/\s/.test(x)||!x?`"${x}"`:x).join(" ")}
 function splitArgs(s){const o=[];let c="",q=false,h=false;for(const ch of s){if(ch==='"'){q=!q;h=true}else if(/\s/.test(ch)&&!q){if(h||c)o.push(c);c="";h=false}else{c+=ch;h=true}}if(h||c)o.push(c);return o}
 function rnd(){const a=new Uint8Array(18);crypto.getRandomValues(a);return Array.from(a,b=>b.toString(16).padStart(2,"0")).join("")}
-function addCustom(){if(!edit)edit=JSON.parse(JSON.stringify(S.config.endpoints));edit.push({id:"custom",name:"Custom agent",mention:"custom",driver:"Acp",command:"",args:[],model:"custom",style:"OpenAI",enabled:true,in_mastermind:true,session_mode:"New",resume_id:"",workdir:"",token:"",timeout_secs:600,max_sessions:4,env:[],color:COLORS[edit.length%COLORS.length]});sel=edit.length-1;editDirty=true;go("endpoints")}
+function addCustom(){if(!edit)edit=JSON.parse(JSON.stringify(S.config.endpoints));edit.push({id:"custom",name:"Custom agent",mention:"custom",driver:"Acp",command:"",args:[],model:"custom",style:"OpenAI",enabled:true,in_mastermind:true,session_mode:"New",resume_id:"",workdir:"",timeout_secs:600,max_sessions:4,env:[],color:COLORS[edit.length%COLORS.length]});sel=edit.length-1;editDirty=true;go("endpoints")}
 function removeEp(){if(!confirm("Remove this endpoint? The agent itself stays installed."))return;edit.splice(sel,1);sel=Math.max(0,sel-1);editDirty=true;saveEndpoints()}
 async function saveEndpoints(){try{const c=JSON.parse(JSON.stringify(S.config));c.endpoints=edit;await api("config",c);editDirty=false;toast("Routing saved and applied","var(--mint)");await refresh()}catch(e){toast(e.message,"var(--red)")}}
 async function sw(id,body){try{const r=await api(`endpoints/${id}/switch`,body);const e=r.endpoint;
@@ -415,8 +413,9 @@ async function login(id){try{const r=await api("login/"+id,{});toast(r.note||"Si
 
 /* ---------- settings ---------- */
 function renderSettings(){
+  renderKeys();
   const c=S.config,a=document.activeElement;if(a&&a.closest&&a.closest("#p-settings"))return;
-  $("s-host").value=c.host==="127.0.0.1"||c.host==="localhost"?"127.0.0.1":"0.0.0.0";$("s-port").value=c.port;$("s-api").value=c.api_token;$("s-admin").value=c.admin_token;$("s-mmstyle").value=c.mastermind_style;
+  $("s-host").value=c.host==="127.0.0.1"||c.host==="localhost"?"127.0.0.1":"0.0.0.0";$("s-port").value=c.port;$("s-mmstyle").value=c.mastermind_style;
   [["s-mm","mastermind_enabled"],["s-shared","mastermind_shared_context"],["s-receipts","mastermind_receipts_in_text"]].forEach(([id,k])=>{const t=$(id);t.classList.toggle("on",!!c[k]);t.onclick=()=>t.classList.toggle("on")});
   renderHttps();
   $("s-tsport").value=c.tailscale_https_port;const tc=`tailscale serve --bg --https=${c.tailscale_https_port} http://127.0.0.1:${c.port}`;$("tscmd").innerHTML=esc(tc)+" <small>Copy</small>";$("tscmd").onclick=()=>copy(tc);
@@ -434,9 +433,60 @@ function renderHttps(){
   k.innerHTML=html;const dl=$("https-dl");if(dl)dl.onclick=async()=>{const hd={};const ak=localStorage.getItem("la-admin");if(ak)hd["x-admin-token"]=ak;try{const r=await fetch("/admin/api/certificate",{headers:hd});if(!r.ok)throw new Error("Error "+r.status);const a=document.createElement("a");a.href=URL.createObjectURL(await r.blob());a.download="localapi-ca.pem";a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)}catch(e){toast(e.message,"var(--red)")}};
   const b=$("https-trust");if(b)b.onclick=async()=>{b.disabled=true;toast("Windows will ask you to confirm");try{const r=await api("certificate/trust",{});toast(r.note||"Trusted","var(--mint)")}catch(e){toast(e.message,"var(--red)")}b.disabled=false};
 }
-function genKey(id){$(id).value="la-"+rnd();$(id).type="text"}
-async function saveSettings(){const c=JSON.parse(JSON.stringify(S.config));c.host=$("s-host").value;c.port=+$("s-port").value||c.port;c.api_token=$("s-api").value.trim();const oldAdmin=c.admin_token;c.admin_token=$("s-admin").value.trim();c.mastermind_style=$("s-mmstyle").value;c.tailscale_https_port=+$("s-tsport").value||c.tailscale_https_port;c.mastermind_enabled=$("s-mm").classList.contains("on");c.mastermind_shared_context=$("s-shared").classList.contains("on");c.mastermind_receipts_in_text=$("s-receipts").classList.contains("on");c.https=$("s-https").classList.contains("on");c.tls_cert_file=$("s-tlscert").value.trim();c.tls_key_file=$("s-tlskey").value.trim();
-  try{await api("config",c);if(c.admin_token&&c.admin_token!==oldAdmin)localStorage.setItem("la-admin",c.admin_token);toast("Settings saved","var(--mint)");document.activeElement?.blur();refresh()}catch(e){toast(e.message,"var(--red)")}}
+/* ---------- keys ---------- */
+const K={newOpen:false,fresh:null,freshAdmin:null,confirmAdmin:false,editing:null,del:null,revealFor:null,err:"",revealed:{},totp:null,offOpen:false};
+function scopeChoices(){return S.config.endpoints.map(e=>[e.id,e.name]).concat([["mastermind","Mastermind room"]])}
+function scopeText(k){if(k.all_endpoints)return"All endpoints";const ch=scopeChoices();const n=k.endpoints.map(id=>(ch.find(c=>c[0]===id)||[id,id])[1]);return n.length?n.join(", "):"Nothing yet"}
+function since(ms){if(!ms)return"never";const s=Math.max(0,Date.now()/1000-ms/1000);return s<60?"just now":s<3600?Math.floor(s/60)+" min ago":s<86400?Math.floor(s/3600)+" h ago":Math.floor(s/86400)+" d ago"}
+function scopeHtml(pre,all,scope){return `<label class="row" style="margin:6px 0;gap:8px"><input type="checkbox" id="${pre}-all" ${all?"checked":""} onchange="document.getElementById('${pre}-list').style.display=this.checked?'none':''"> All endpoints (and any added later)</label>
+  <div class="row" id="${pre}-list" style="gap:14px;flex-wrap:wrap;${all?"display:none":""}">${scopeChoices().map(([id,n])=>`<label class="row" style="gap:6px"><input type="checkbox" data-scope="${pre}" value="${esc(id)}" ${scope.includes(id)?"checked":""}> ${esc(n)}</label>`).join("")}</div>`}
+function readScope(pre){return{all:$(pre+"-all").checked,endpoints:[...document.querySelectorAll(`input[data-scope="${pre}"]:checked`)].map(x=>x.value)}}
+function onceHtml(title,key,note){return `<div class="card" style="margin:10px 0;border-color:color-mix(in srgb,var(--mint) 50%,var(--line));background:color-mix(in srgb,var(--mint) 8%,var(--card))"><b style="color:var(--mint)">${esc(title)}</b><div class="row" style="margin:8px 0;gap:8px"><span class="url mono" style="color:var(--text)">${esc(key)}</span><button class="btn" onclick="copy(${esc(JSON.stringify(key))})">Copy</button><button class="btn" data-done>Done</button></div><p class="ep-sub">${esc(note)}</p></div>`}
+function proofOf(v){v=v.trim();return /^[0-9 ]+$/.test(v)?{code:v}:{admin_key:v}}
+function renderKeys(force){
+  const area=$("keys-area"),adm=$("admin-area");if(!area||!S)return;
+  const a=document.activeElement;if(!force&&a&&a.closest&&(a.closest("#keys-area")||a.closest("#admin-area")))return;
+  const sec=S.security||{},keys=S.config.api_keys||[],canReveal=sec.admin_key_set||sec.totp_enabled;
+  let h=`<div class="row" style="justify-content:space-between;margin:0 0 8px"><p class="ep-sub" style="margin:0">Apps send a key as a Bearer token or x-api-key. Each key opens only the endpoints you tick.</p>${K.newOpen?"":`<button class="btn primary" onclick="K.newOpen=true;renderKeys(true)">New API key</button>`}</div>`;
+  if(!keys.length)h+=`<span class="pill" style="color:var(--amber)">No keys: every endpoint is open to apps that can reach LocalAPI</span>`;
+  if(K.fresh)h+=onceHtml(`"${K.fresh.name}" is ready`,K.fresh.key,canReveal?"Copy it now. Later it shows only its first characters; the admin key or a two-step code shows it again.":"Copy it now. Later it shows only its first characters; make an admin key or set up two-step codes to be able to show it again.").replace("data-done",'data-done onclick="K.fresh=null;renderKeys(true)"');
+  if(K.newOpen)h+=`<div class="card" style="margin:10px 0;background:#131313"><label class="f">Name<input type="text" id="nk-name" placeholder="e.g. Phone, Cursor on laptop"></label><div class="ep-sub">What it opens</div>${scopeHtml("nk",true,[])}<div class="row" style="margin-top:10px;gap:8px"><button class="btn primary" onclick="makeKey()">Make key</button><button class="btn" onclick="K.newOpen=false;renderKeys(true)">Cancel</button></div></div>`;
+  for(const k of keys){
+    const shown=K.revealed[k.id];
+    h+=`<div class="card" style="margin:8px 0;padding:12px 14px"><div class="row" style="justify-content:space-between;align-items:flex-start"><div><b>${esc(k.name)}</b><div class="mono" style="color:${shown?"var(--mint)":"var(--cyan)"};margin:3px 0">${esc(shown||k.key)}</div><div class="ep-sub">${esc(scopeText(k))} · made ${since(k.created_ms)} · last used ${since(k.last_used_ms)}</div></div><div class="row" style="gap:6px">`;
+    h+=shown?`<button class="btn" onclick="copy(K.revealed['${k.id}'])">Copy</button><button class="btn" onclick="delete K.revealed['${k.id}'];renderKeys(true)">Hide</button>`:`<button class="btn" ${canReveal?"":"disabled title='Make an admin key or set up two-step codes to show keys again'"} onclick="K.revealFor='${k.id}';K.err='';renderKeys(true)">Show</button>`;
+    h+=`<button class="btn" onclick="K.editing='${k.id}';renderKeys(true)">Edit</button>`;
+    h+=K.del===k.id?`<button class="btn danger" onclick="keyAct('keys/${k.id}/delete',{},'Key deleted: apps using it are refused now')">Yes, delete</button><button class="btn" onclick="K.del=null;renderKeys(true)">Keep</button>`:`<button class="btn" onclick="K.del='${k.id}';renderKeys(true)">Delete</button>`;
+    h+=`</div></div>`;
+    if(K.revealFor===k.id){const hint=sec.admin_key_set&&sec.totp_enabled?"admin key or 6-digit code":sec.admin_key_set?"admin key":"6-digit code";
+      h+=`<div class="row" style="margin-top:8px;gap:8px"><input type="password" id="rv-in" placeholder="${hint}" style="max-width:280px" onkeydown="if(event.key==='Enter')revealKey('${k.id}')"><button class="btn primary" onclick="revealKey('${k.id}')">Show key</button><button class="btn" onclick="K.revealFor=null;renderKeys(true)">Cancel</button><span class="ep-sub" style="color:var(--red)">${esc(K.err)}</span></div>`}
+    if(K.editing===k.id)h+=`<div style="margin-top:8px"><label class="f">Name<input type="text" id="ek-name" value="${esc(k.name)}"></label>${scopeHtml("ek",k.all_endpoints,k.endpoints)}<div class="row" style="margin-top:8px;gap:8px"><button class="btn primary" onclick="saveKey('${k.id}')">Save</button><button class="btn" onclick="K.editing=null;renderKeys(true)">Cancel</button></div></div>`;
+    h+=`</div>`;
+  }
+  area.innerHTML=h;
+  let g=`<div class="row" style="gap:10px;margin:0 0 6px"><b>Admin key</b><span class="pill" style="color:${sec.admin_key_set?"var(--mint)":"var(--amber)"}">${sec.admin_key_set?"Set":"Not set"}</span></div><p class="ep-sub">Opens this panel from other devices (on the PC running LocalAPI it opens without one) and shows API keys again. It is shown once, when it's made: LocalAPI keeps only a fingerprint of it.</p>`;
+  if(K.freshAdmin)g+=onceHtml("Your new admin key",K.freshAdmin,"Copy it somewhere safe now: it won't be shown again. This browser remembers it for this panel.").replace("data-done",'data-done onclick="K.freshAdmin=null;renderKeys(true)"');
+  g+=`<div class="row" style="gap:8px;margin:8px 0">${sec.admin_key_set?`<span class="ep-sub">Starts with</span><span class="mono" style="color:var(--cyan)">${esc(sec.admin_key_hint)}</span>`:""}`;
+  g+=K.confirmAdmin?`<span class="ep-sub" style="color:var(--amber)">The old key stops working.</span><button class="btn primary" onclick="makeAdmin()">Make new key</button><button class="btn" onclick="K.confirmAdmin=false;renderKeys(true)">Cancel</button>`:`<button class="btn" onclick="${sec.admin_key_set?"K.confirmAdmin=true;renderKeys(true)":"makeAdmin()"}">${sec.admin_key_set?"Replace":"Make admin key"}</button>${sec.admin_key_set?`<button class="btn" onclick="removeAdmin()">Remove</button>`:""}`;
+  g+=`</div><hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><div class="row" style="gap:10px;margin:0 0 6px"><b>Two-step codes</b><span class="pill" style="color:${sec.totp_enabled?"var(--mint)":"var(--muted)"}">${sec.totp_enabled?"On":"Off"}</span></div><p class="ep-sub">Use the 6-digit codes of an authenticator app on your phone to show API keys again, instead of the admin key.</p>`;
+  if(sec.totp_enabled){g+=K.offOpen?`<div class="row" style="gap:8px;margin-top:8px"><input type="password" id="off-in" placeholder="${sec.admin_key_set?"admin key or 6-digit code":"6-digit code"}" style="max-width:260px"><button class="btn" onclick="totpOff()">Turn off</button><button class="btn" onclick="K.offOpen=false;renderKeys(true)">Cancel</button><span class="ep-sub" style="color:var(--red)">${esc(K.err)}</span></div>`:`<button class="btn" onclick="K.offOpen=true;K.err='';renderKeys(true)">Turn off two-step codes</button>`}
+  else if(K.totp){g+=`<div class="row" style="gap:18px;align-items:flex-start;margin-top:8px">${qrSvg(K.totp.qr)}<div><p style="margin:0 0 6px">1. Scan this with an authenticator app, or type the setup key:</p><span class="url mono" onclick="copy('${esc(K.totp.secret)}')">${esc(K.totp.secret)} <small>Copy</small></span><p style="margin:12px 0 6px">2. Type the 6-digit code it shows:</p><div class="row" style="gap:8px"><input type="text" id="totp-in" class="mono" placeholder="123456" style="max-width:120px" onkeydown="if(event.key==='Enter')totpConfirm()"><button class="btn primary" onclick="totpConfirm()">Turn on</button><button class="btn" onclick="totpCancel()">Cancel</button></div></div></div>`}
+  else g+=`<button class="btn" onclick="totpStart()">Set up two-step codes</button>`;
+  adm.innerHTML=g;
+}
+function qrSvg(rows){const n=rows.length,q=4,s=n+q*2;let p="";rows.forEach((r,y)=>r.forEach((d,x)=>{if(d)p+=`M${x+q} ${y+q}h1v1h-1z`}));return `<svg viewBox="0 0 ${s} ${s}" width="${s*5}" height="${s*5}" style="background:#fff;border-radius:8px;flex:none" shape-rendering="crispEdges"><path d="${p}" fill="#000"/></svg>`}
+async function keyAct(path,body,msg){try{const r=await api(path,body);if(msg)toast(msg,"var(--mint)");K.del=null;K.editing=null;await refresh();renderKeys(true);return r}catch(e){toast(e.message,"var(--red)")}}
+async function makeKey(){const s=readScope("nk");try{const r=await api("keys",{name:$("nk-name").value.trim(),all_endpoints:s.all,endpoints:s.endpoints});K.fresh={name:r.key.name,key:r.key.key};K.newOpen=false;toast(`API key "${r.key.name}" made`,"var(--mint)");await refresh();renderKeys(true)}catch(e){toast(e.message,"var(--red)")}}
+async function saveKey(id){const s=readScope("ek");await keyAct("keys/"+id,{name:$("ek-name").value.trim(),all_endpoints:s.all,endpoints:s.endpoints},"Key saved")}
+async function revealKey(id){const v=$("rv-in").value;try{const r=await api("keys/"+id+"/reveal",proofOf(v));K.revealed[id]=r.key;K.revealFor=null;K.err=""}catch(e){K.err=e.message}renderKeys(true)}
+async function makeAdmin(){K.confirmAdmin=false;try{const r=await api("admin-key",{});K.freshAdmin=r.admin_key;localStorage.setItem("la-admin",r.admin_key);await refresh()}catch(e){toast(e.message,"var(--red)")}renderKeys(true)}
+async function removeAdmin(){await keyAct("admin-key/remove",{},"Admin key removed: this panel opens on the PC running LocalAPI only");localStorage.removeItem("la-admin")}
+async function totpStart(){try{K.totp=await api("2fa/start",{})}catch(e){toast(e.message,"var(--red)")}renderKeys(true)}
+async function totpConfirm(){try{await api("2fa/confirm",{code:$("totp-in").value});K.totp=null;toast("Two-step codes are on","var(--mint)");await refresh()}catch(e){toast(e.message,"var(--red)")}renderKeys(true)}
+async function totpCancel(){K.totp=null;try{await api("2fa/cancel",{})}catch(e){}renderKeys(true)}
+async function totpOff(){try{await api("2fa/off",proofOf($("off-in").value));K.offOpen=false;K.err="";toast("Two-step codes are off","var(--mint)");await refresh()}catch(e){K.err=e.message}renderKeys(true)}
+async function saveSettings(){const c=JSON.parse(JSON.stringify(S.config));c.host=$("s-host").value;c.port=+$("s-port").value||c.port;c.mastermind_style=$("s-mmstyle").value;c.tailscale_https_port=+$("s-tsport").value||c.tailscale_https_port;c.mastermind_enabled=$("s-mm").classList.contains("on");c.mastermind_shared_context=$("s-shared").classList.contains("on");c.mastermind_receipts_in_text=$("s-receipts").classList.contains("on");c.https=$("s-https").classList.contains("on");c.tls_cert_file=$("s-tlscert").value.trim();c.tls_key_file=$("s-tlskey").value.trim();
+  try{await api("config",c);toast("Settings saved","var(--mint)");document.activeElement?.blur();refresh()}catch(e){toast(e.message,"var(--red)")}}
 
 /* ---------- mastermind ---------- */
 async function loadWs(){try{WS=await api("workspace?id="+encodeURIComponent(ws));renderMm()}catch(e){}}
@@ -479,7 +529,7 @@ async function tsLoad(){try{TS=await api("tailscale");renderTs()}catch(e){}}
 function renderTs(){if(!TS)return;const c=$("tscard");c.classList.toggle("on",TS.serving);
   const [txt,col]=!TS.installed?["Tailscale not installed","var(--amber)"]:!TS.running?["Tailscale not connected","var(--amber)"]:TS.serving?["Shared over Tailscale","var(--mint)"]:["Only this PC","var(--muted)"];
   $("tspill").textContent=txt;$("tspill").style.color=col;
-  $("tsnote").innerHTML=TS.serving?`<span class="url mono" style="padding:3px 8px" onclick="copy('${esc(TS.url)}/v1')">${esc(TS.url)}/v1 <small>Copy</small></span> <span class="ep-sub">${S&&!S.config.admin_token?"· set an admin key to open this panel from other devices":"· private to your Tailscale devices"}</span>`:esc(TS.note);
+  $("tsnote").innerHTML=TS.serving?`<span class="url mono" style="padding:3px 8px" onclick="copy('${esc(TS.url)}/v1')">${esc(TS.url)}/v1 <small>Copy</small></span> <span class="ep-sub">${S&&!(S.security||{}).admin_key_set?"· set an admin key to open this panel from other devices":"· private to your Tailscale devices"}</span>`:esc(TS.note);
   $("tsctl").innerHTML=TS.installed&&TS.running?`<div class="toggle ${TS.serving?"on":""} ${tsBusy?"wait":""}" onclick="tsSet(${!TS.serving})" title="${TS.serving?"Stop sharing":"Share over Tailscale"}"></div>`:!TS.installed?`<a class="btn" href="https://tailscale.com/download" target="_blank" rel="noopener">Get Tailscale</a>`:"";}
 async function tsSet(on){if(tsBusy)return;tsBusy=true;renderTs();try{TS=await api("tailscale",{on});toast(on?"Shared over Tailscale":"No longer shared over Tailscale",on?"var(--mint)":"var(--amber)")}catch(e){toast(e.message,"var(--red)")}tsBusy=false;renderTs();refresh()}
 setInterval(()=>{if(!document.hidden&&page==="overview"&&!tsBusy)tsLoad()},20000);

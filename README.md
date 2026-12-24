@@ -29,7 +29,9 @@ Grab `LocalAPI-<version>-windows-x64.zip` from [Releases](https://github.com/Big
 - **Native Windows app** (Rust + egui) and a **web control panel** at `/`: routing, API style, tokens, sign-ins, status and logs, with a dark, animated interface.
 - **HTTPS**: the same port answers HTTPS and plain HTTP. LocalAPI makes its own certificate on first start, or uses yours. See [HTTPS](#https).
 - **Tailscale switch** on the main page: shares LocalAPI privately with your own devices on its own HTTPS port (8443 by default), leaving anything else you already share untouched.
-- **Keys**: an optional API key (Bearer or `x-api-key`), per-endpoint keys, and an admin key for the control panel. Without an admin key, the panel opens only on the computer itself; requests forwarded through Tailscale or a proxy count as other devices.
+- **API keys**: make as many named keys as you like (Settings → API keys). Each opens the endpoints you tick, the Mastermind room, or all of them; apps send it as a Bearer token or `x-api-key`. A missing or unknown key gets 401, a key used on an endpoint it doesn't open gets 403, and `/v1/models` lists only what the key opens. With no keys at all, every endpoint is open. After it's made, a key shows only its first characters; the admin key or a two-step code shows it again. Keys from older versions (the shared key and per-endpoint keys) become named keys automatically.
+- **Admin key**: opens the control panel from other devices. It is shown once, when it's made; LocalAPI stores only its SHA-256 fingerprint, so a lost key is replaced, not recovered. Without an admin key, the panel opens only on the computer itself; requests forwarded through Tailscale or a proxy count as other devices.
+- **Two-step codes**: set up an authenticator app (scan the QR code, confirm one code) to show API keys again with a 6-digit code instead of the admin key. Codes can't be reused, and five wrong tries pause showing keys for a minute.
 
 ## Quick start
 

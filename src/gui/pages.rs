@@ -59,11 +59,455 @@ fn mono(ui: &mut Ui, s: &str, color: Color32) {
     ui.label(RichText::new(s).monospace().size(12.5).color(color));
 }
 
-fn new_key() -> String {
-    format!("lapi-{}{}", localapi::short_id(""), localapi::short_id(""))
+/// Endpoints a key can open: (scope id, label), the Mastermind room last.
+fn scope_choices(cfg: &localapi::config::Config) -> Vec<(String, String)> {
+    let mut v: Vec<(String, String)> = cfg.endpoints.iter().map(|e| (e.id.clone(), e.name.clone())).collect();
+    v.push((localapi::config::MASTERMIND_SCOPE.into(), "Mastermind room".into()));
+    v
+}
+
+fn scope_text(k: &localapi::config::ApiKey, choices: &[(String, String)]) -> String {
+    if k.all_endpoints {
+        return "All endpoints".into();
+    }
+    let names: Vec<String> = k
+        .endpoints
+        .iter()
+        .map(|id| choices.iter().find(|(c, _)| c == id).map(|(_, n)| n.clone()).unwrap_or_else(|| id.clone()))
+        .collect();
+    if names.is_empty() { "Nothing yet".into() } else { names.join(", ") }
+}
+
+/// The "All endpoints" switch plus one checkbox per endpoint.
+fn scope_picker(ui: &mut Ui, all: &mut bool, scope: &mut Vec<String>, choices: &[(String, String)]) {
+    ui.checkbox(all, RichText::new("All endpoints (and any added later)").color(TEXT));
+    if !*all {
+        ui.horizontal_wrapped(|ui| {
+            for (id, name) in choices {
+                let mut on = scope.contains(id);
+                if ui.checkbox(&mut on, name).changed() {
+                    if on {
+                        scope.push(id.clone());
+                    } else {
+                        scope.retain(|s| s != id);
+                    }
+                }
+            }
+        });
+    }
+}
+
+/// A full key shown once, with Copy.
+fn show_once(ui: &mut Ui, title: &str, key: &str, note: &str) -> (bool, bool) {
+    let (mut copy, mut close) = (false, false);
+    egui::Frame::default().fill(theme::mix(CARD, MINT, 0.10)).stroke(Stroke::new(1.0f32, theme::mix(LINE, MINT, 0.5))).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(12)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.label(RichText::new(title).strong().color(MINT));
+        ui.horizontal(|ui| {
+            egui::Frame::default().fill(theme::SUNKEN).corner_radius(CornerRadius::same(8)).inner_margin(Margin::symmetric(12, 6)).show(ui, |ui| mono(ui, key, TEXT));
+            copy = ui.small_button("Copy").clicked();
+            close = ui.small_button("Done").clicked();
+        });
+        ui.label(RichText::new(note).small().color(MUTED));
+    });
+    (copy, close)
+}
+
+/// Draw a QR code (dark squares on white, with the quiet border scanners need).
+fn qr_code(ui: &mut Ui, rows: &[Vec<bool>], cell: f32) {
+    let n = rows.len() as f32;
+    let side = (n + 8.0) * cell;
+    let (rect, _) = ui.allocate_exact_size(vec2(side, side), Sense::hover());
+    let p = ui.painter();
+    p.rect_filled(rect, CornerRadius::same(8), Color32::WHITE);
+    for (y, row) in rows.iter().enumerate() {
+        for (x, dark) in row.iter().enumerate() {
+            if *dark {
+                let min = rect.min + vec2((x as f32 + 4.0) * cell, (y as f32 + 4.0) * cell);
+                p.rect_filled(Rect::from_min_size(min, vec2(cell, cell)), CornerRadius::ZERO, Color32::BLACK);
+            }
+        }
+    }
+}
+
+enum KeyAct {
+    Create,
+    Save,
+    Delete(String),
+    Reveal(String),
+    TotpStart,
+    TotpConfirm,
+    TotpOff,
 }
 
 impl App {
+    // ------------------------------------------------------------ Settings: API keys
+    fn api_keys_card(&mut self, ui: &mut Ui, t: f32) {
+        let cfg = self.engine.config();
+        let choices = scope_choices(&cfg);
+        let keys = self.engine.keys_hidden();
+        let can_reveal = !cfg.admin_key_hash.is_empty() || cfg.totp_enabled;
+        let mut act: Option<KeyAct> = None;
+        let mut copy: Option<String> = None;
+        card_frame(PURPLE).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.vertical(|ui| {
+                    ui.label(RichText::new("API keys").size(17.0).strong().color(TEXT));
+                    ui.label(RichText::new("Apps send a key as a Bearer token or x-api-key. Each key opens only the endpoints you tick.").small().color(MUTED));
+                });
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    if !self.keys.new_open && fx::primary_button(ui, "New API key", t).clicked() {
+                        self.keys.new_open = true;
+                        self.keys.new_name.clear();
+                        self.keys.new_all = true;
+                        self.keys.new_scope.clear();
+                    }
+                });
+            });
+            ui.add_space(6.0);
+            if keys.is_empty() {
+                fx::pill(ui, "No keys: every endpoint is open to apps that can reach LocalAPI", AMBER);
+            }
+            if let Some((name, key)) = self.keys.fresh.clone() {
+                ui.add_space(6.0);
+                let note = if can_reveal {
+                    "Copy it now. Later it shows only its first characters; the admin key or a two-step code shows it again."
+                } else {
+                    "Copy it now. Later it shows only its first characters; make an admin key or set up two-step codes to be able to show it again."
+                };
+                let (c, close) = show_once(ui, &format!("\"{name}\" is ready"), &key, note);
+                if c {
+                    copy = Some(key.clone());
+                }
+                if close {
+                    self.keys.fresh = None;
+                }
+            }
+            if self.keys.new_open {
+                ui.add_space(8.0);
+                egui::Frame::default().fill(theme::SUNKEN).corner_radius(CornerRadius::same(10)).inner_margin(Margin::same(12)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Name").color(MUTED));
+                        ui.add(TextEdit::singleline(&mut self.keys.new_name).hint_text("e.g. Phone, Cursor on laptop").desired_width(280.0));
+                    });
+                    ui.label(RichText::new("What it opens").color(MUTED));
+                    scope_picker(ui, &mut self.keys.new_all, &mut self.keys.new_scope, &choices);
+                    ui.horizontal(|ui| {
+                        if fx::primary_button(ui, "Make key", t).clicked() {
+                            act = Some(KeyAct::Create);
+                        }
+                        if fx::ghost_button(ui, "Cancel").clicked() {
+                            self.keys.new_open = false;
+                        }
+                    });
+                });
+            }
+            ui.add_space(8.0);
+            for k in &keys {
+                let editing = self.keys.editing.as_ref().is_some_and(|e| e.0 == k.id);
+                egui::Frame::default().fill(theme::mix(CARD, PURPLE, 0.04)).stroke(Stroke::new(1.0f32, LINE)).corner_radius(CornerRadius::same(10)).inner_margin(Margin::symmetric(12, 10)).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.horizontal(|ui| {
+                        ui.vertical(|ui| {
+                            ui.label(RichText::new(&k.name).strong().color(TEXT));
+                            let shown = self.keys.revealed.get(&k.id).cloned().unwrap_or_else(|| k.key.clone());
+                            mono(ui, &shown, if self.keys.revealed.contains_key(&k.id) { MINT } else { CYAN });
+                            ui.label(RichText::new(format!("{} · made {} · last used {}", scope_text(k, &choices), ago(k.created_ms / 1000), ago(k.last_used_ms / 1000))).small().color(MUTED));
+                        });
+                        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                            if self.keys.confirm_delete.as_deref() == Some(&k.id) {
+                                if ui.small_button(RichText::new("Yes, delete").color(RED)).clicked() {
+                                    act = Some(KeyAct::Delete(k.id.clone()));
+                                }
+                                if ui.small_button("Keep").clicked() {
+                                    self.keys.confirm_delete = None;
+                                }
+                            } else if ui.small_button("Delete").clicked() {
+                                self.keys.confirm_delete = Some(k.id.clone());
+                            }
+                            if !editing && ui.small_button("Edit").clicked() {
+                                self.keys.editing = Some((k.id.clone(), k.name.clone(), k.all_endpoints, k.endpoints.clone()));
+                            }
+                            if let Some(full) = self.keys.revealed.get(&k.id).cloned() {
+                                if ui.small_button("Hide").clicked() {
+                                    self.keys.revealed.remove(&k.id);
+                                }
+                                if ui.small_button("Copy").clicked() {
+                                    copy = Some(full);
+                                }
+                            } else if ui.add_enabled(can_reveal, egui::Button::new("Show").small()).on_disabled_hover_text("Make an admin key or set up two-step codes to show keys again").clicked() {
+                                self.keys.reveal_for = Some(k.id.clone());
+                                self.keys.proof.clear();
+                                self.keys.proof_error.clear();
+                            }
+                        });
+                    });
+                    if self.keys.reveal_for.as_deref() == Some(&k.id) {
+                        ui.horizontal(|ui| {
+                            let hint = match (!cfg.admin_key_hash.is_empty(), cfg.totp_enabled) {
+                                (true, true) => "admin key or 6-digit code",
+                                (true, false) => "admin key",
+                                _ => "6-digit code",
+                            };
+                            let r = ui.add(TextEdit::singleline(&mut self.keys.proof).password(true).hint_text(hint).desired_width(260.0));
+                            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            if ui.small_button("Show key").clicked() || enter {
+                                act = Some(KeyAct::Reveal(k.id.clone()));
+                            }
+                            if ui.small_button("Cancel").clicked() {
+                                self.keys.reveal_for = None;
+                            }
+                            if !self.keys.proof_error.is_empty() {
+                                ui.label(RichText::new(&self.keys.proof_error).small().color(RED));
+                            }
+                        });
+                    }
+                    if editing {
+                        if let Some((_, name, all, scope)) = self.keys.editing.as_mut() {
+                            ui.add_space(6.0);
+                            ui.horizontal(|ui| {
+                                ui.label(RichText::new("Name").color(MUTED));
+                                ui.add(TextEdit::singleline(name).desired_width(280.0));
+                            });
+                            scope_picker(ui, all, scope, &choices);
+                        }
+                        ui.horizontal(|ui| {
+                            if ui.small_button("Save").clicked() {
+                                act = Some(KeyAct::Save);
+                            }
+                            if ui.small_button("Cancel").clicked() {
+                                self.keys.editing = None;
+                            }
+                        });
+                    }
+                });
+                ui.add_space(6.0);
+            }
+        });
+        if let Some(c) = copy {
+            ui.ctx().copy_text(c);
+            self.toast("Key copied", MINT);
+        }
+        if let Some(a) = act {
+            self.key_act(a);
+        }
+    }
+
+    fn key_act(&mut self, a: KeyAct) {
+        let proof = |s: &str| {
+            let s = s.trim().to_string();
+            let digits = s.chars().filter(|c| !c.is_whitespace()).all(|c| c.is_ascii_digit());
+            if digits && !s.is_empty() {
+                localapi::engine::Proof { admin_key: String::new(), code: s }
+            } else {
+                localapi::engine::Proof { admin_key: s, code: String::new() }
+            }
+        };
+        match a {
+            KeyAct::Create => match self.engine.create_key(&self.keys.new_name, self.keys.new_all, &self.keys.new_scope) {
+                Ok(k) => {
+                    self.keys.fresh = Some((k.name.clone(), k.key.clone()));
+                    self.keys.new_open = false;
+                    self.toast(format!("API key \"{}\" made", k.name), MINT);
+                }
+                Err(e) => self.toast(e, RED),
+            },
+            KeyAct::Save => {
+                if let Some((id, name, all, scope)) = self.keys.editing.clone() {
+                    match self.engine.update_key(&id, Some(&name), Some(all), Some(&scope)) {
+                        Ok(()) => {
+                            self.keys.editing = None;
+                            self.toast("Key saved", MINT);
+                        }
+                        Err(e) => self.toast(e, RED),
+                    }
+                }
+            }
+            KeyAct::Delete(id) => {
+                self.keys.confirm_delete = None;
+                self.keys.revealed.remove(&id);
+                match self.engine.delete_key(&id) {
+                    Ok(()) => self.toast("Key deleted: apps using it are refused now", MINT),
+                    Err(e) => self.toast(e, RED),
+                }
+            }
+            KeyAct::Reveal(id) => match self.engine.reveal_key(&id, &proof(&self.keys.proof)) {
+                Ok(full) => {
+                    self.keys.revealed.insert(id, full);
+                    self.keys.reveal_for = None;
+                    self.keys.proof.clear();
+                    self.keys.proof_error.clear();
+                }
+                Err(e) => {
+                    self.keys.proof.clear();
+                    self.keys.proof_error = e;
+                }
+            },
+            KeyAct::TotpStart => {
+                let v = self.engine.totp_start();
+                let secret = v["secret"].as_str().unwrap_or("").to_string();
+                let qr = localapi::keys::qr_rows(&localapi::keys::otpauth_uri(&secret));
+                self.keys.totp = Some((secret, qr));
+                self.keys.totp_code.clear();
+            }
+            KeyAct::TotpConfirm => match self.engine.totp_confirm(&self.keys.totp_code) {
+                Ok(()) => {
+                    self.keys.totp = None;
+                    self.keys.totp_code.clear();
+                    self.toast("Two-step codes are on", MINT);
+                }
+                Err(e) => self.toast(e, RED),
+            },
+            KeyAct::TotpOff => match self.engine.totp_off(&proof(&self.keys.proof)) {
+                Ok(()) => {
+                    self.keys.totp_off_open = false;
+                    self.keys.proof.clear();
+                    self.keys.proof_error.clear();
+                    self.toast("Two-step codes are off", MINT);
+                }
+                Err(e) => {
+                    self.keys.proof.clear();
+                    self.keys.proof_error = e;
+                }
+            },
+        }
+    }
+
+    // ------------------------------------------------------------ Settings: admin key + two-step codes
+    fn admin_key_card(&mut self, ui: &mut Ui, t: f32) {
+        let cfg = self.engine.config();
+        let has_admin = !cfg.admin_key_hash.is_empty();
+        let mut act: Option<KeyAct> = None;
+        let mut copy: Option<String> = None;
+        let (mut make, mut remove) = (false, false);
+        card_frame(INDIGO).show(ui, |ui| {
+            ui.set_width(ui.available_width());
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Admin key").size(17.0).strong().color(TEXT));
+                fx::pill(ui, if has_admin { "Set" } else { "Not set" }, if has_admin { MINT } else { AMBER });
+            });
+            ui.label(RichText::new("Opens the web panel from other devices (on this PC it opens without one) and shows API keys again. It is shown once, when it's made: LocalAPI keeps only a fingerprint of it.").small().color(MUTED));
+            ui.add_space(6.0);
+            if let Some(k) = self.keys.fresh_admin.clone() {
+                let (c, close) = show_once(ui, "Your new admin key", &k, "Copy it somewhere safe now: it won't be shown again. If it's lost, make a new one here.");
+                if c {
+                    copy = Some(k);
+                }
+                if close {
+                    self.keys.fresh_admin = None;
+                }
+                ui.add_space(6.0);
+            }
+            ui.horizontal(|ui| {
+                if has_admin {
+                    ui.label(RichText::new("Starts with").color(MUTED));
+                    mono(ui, &cfg.admin_key_hint, CYAN);
+                    ui.add_space(10.0);
+                }
+                if self.keys.confirm_admin {
+                    ui.label(RichText::new("The old key stops working.").small().color(AMBER));
+                    if ui.small_button("Make new key").clicked() {
+                        make = true;
+                    }
+                    if ui.small_button("Cancel").clicked() {
+                        self.keys.confirm_admin = false;
+                    }
+                } else if fx::ghost_button(ui, if has_admin { "Replace" } else { "Make admin key" }).clicked() {
+                    if has_admin {
+                        self.keys.confirm_admin = true;
+                    } else {
+                        make = true;
+                    }
+                }
+                if has_admin && fx::ghost_button(ui, "Remove").clicked() {
+                    remove = true;
+                }
+            });
+
+            ui.add_space(14.0);
+            ui.separator();
+            ui.add_space(8.0);
+            ui.horizontal(|ui| {
+                ui.label(RichText::new("Two-step codes").size(15.0).strong().color(TEXT));
+                fx::pill(ui, if cfg.totp_enabled { "On" } else { "Off" }, if cfg.totp_enabled { MINT } else { FAINT });
+            });
+            ui.label(RichText::new("Use the 6-digit codes of an authenticator app on your phone to show API keys again, instead of the admin key.").small().color(MUTED));
+            ui.add_space(6.0);
+            if cfg.totp_enabled {
+                if self.keys.totp_off_open {
+                    ui.horizontal(|ui| {
+                        let hint = if has_admin { "admin key or 6-digit code" } else { "6-digit code" };
+                        ui.add(TextEdit::singleline(&mut self.keys.proof).password(true).hint_text(hint).desired_width(240.0));
+                        if ui.small_button("Turn off").clicked() {
+                            act = Some(KeyAct::TotpOff);
+                        }
+                        if ui.small_button("Cancel").clicked() {
+                            self.keys.totp_off_open = false;
+                        }
+                        if !self.keys.proof_error.is_empty() {
+                            ui.label(RichText::new(&self.keys.proof_error).small().color(RED));
+                        }
+                    });
+                } else if fx::ghost_button(ui, "Turn off two-step codes").clicked() {
+                    self.keys.totp_off_open = true;
+                    self.keys.reveal_for = None;
+                    self.keys.proof.clear();
+                    self.keys.proof_error.clear();
+                }
+            } else if let Some((secret, qr)) = self.keys.totp.clone() {
+                ui.horizontal_top(|ui| {
+                    qr_code(ui, &qr, 4.0);
+                    ui.add_space(12.0);
+                    ui.vertical(|ui| {
+                        ui.label(RichText::new("1. Scan this with an authenticator app, or type the setup key:").color(TEXT));
+                        ui.horizontal(|ui| {
+                            mono(ui, &secret, CYAN);
+                            if ui.small_button("Copy").clicked() {
+                                copy = Some(secret.clone());
+                            }
+                        });
+                        ui.add_space(8.0);
+                        ui.label(RichText::new("2. Type the 6-digit code it shows:").color(TEXT));
+                        ui.horizontal(|ui| {
+                            let r = ui.add(TextEdit::singleline(&mut self.keys.totp_code).hint_text("123456").desired_width(110.0).font(egui::TextStyle::Monospace));
+                            let enter = r.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
+                            if fx::primary_button(ui, "Turn on", t).clicked() || enter {
+                                act = Some(KeyAct::TotpConfirm);
+                            }
+                            if fx::ghost_button(ui, "Cancel").clicked() {
+                                self.engine.totp_cancel();
+                                self.keys.totp = None;
+                            }
+                        });
+                    });
+                });
+            } else if fx::ghost_button(ui, "Set up two-step codes").clicked() {
+                act = Some(KeyAct::TotpStart);
+            }
+        });
+        if make {
+            self.keys.confirm_admin = false;
+            match self.engine.generate_admin_key() {
+                Ok(k) => self.keys.fresh_admin = Some(k),
+                Err(e) => self.toast(e, RED),
+            }
+        }
+        if remove {
+            match self.engine.remove_admin_key() {
+                Ok(()) => self.toast("Admin key removed: the web panel opens on this PC only", MINT),
+                Err(e) => self.toast(e, RED),
+            }
+        }
+        if let Some(c) = copy {
+            ui.ctx().copy_text(c);
+            self.toast("Copied", MINT);
+        }
+        if let Some(a) = act {
+            self.key_act(a);
+        }
+    }
     // ------------------------------------------------------------ Settings: HTTPS
     /// HTTPS on/off, the addresses, the certificate and "Trust on this PC". Returns whether settings changed.
     fn https_card(&mut self, ui: &mut Ui, t: f32) -> bool {
@@ -257,7 +701,7 @@ impl App {
                                     if r.on_hover_text("Copy").clicked() {
                                         copy = Some(url.clone());
                                     }
-                                    let key = self.engine.config().admin_token.is_empty();
+                                    let key = self.engine.config().admin_key_hash.is_empty();
                                     ui.label(RichText::new(if key { "· set an admin key to open the panel from other devices" } else { "· private to your Tailscale devices" }).size(11.5).color(MUTED));
                                 });
                             }
@@ -747,6 +1191,7 @@ impl App {
         let base = self.base_url();
         let mut select: Option<usize> = None;
         let mut add_custom = false;
+        let mut go_keys = false;
         ui.horizontal_top(|ui| {
             // Left: the list.
             ui.vertical(|ui| {
@@ -892,12 +1337,20 @@ impl App {
                         ui.label(RichText::new("Extra settings").color(MUTED));
                         env_changed |= ui.add(TextEdit::multiline(&mut self.env_text).hint_text("NAME=value, one per line (API_KEY for model servers)").desired_rows(2).desired_width(f32::INFINITY)).changed();
                         ui.end_row();
-                        ui.label(RichText::new("Endpoint key").color(MUTED));
+                        ui.label(RichText::new("API keys").color(MUTED));
                         ui.horizontal(|ui| {
-                            changed |= ui.add(TextEdit::singleline(&mut e.token).password(!self.show_keys).hint_text("optional").desired_width(260.0)).changed();
-                            if ui.small_button("Generate").clicked() {
-                                e.token = new_key();
-                                changed = true;
+                            let keys = self.engine.config().api_keys;
+                            let opening: Vec<String> = keys.iter().filter(|k| k.allows(&e.id)).map(|k| k.name.clone()).collect();
+                            let note = if keys.is_empty() {
+                                "No API keys yet: every app on this computer can use it.".to_string()
+                            } else if opening.is_empty() {
+                                "No API key opens this endpoint yet.".to_string()
+                            } else {
+                                format!("Opened by: {}", opening.join(", "))
+                            };
+                            ui.label(RichText::new(note).small().color(MUTED));
+                            if ui.small_button("Manage keys").clicked() {
+                                go_keys = true;
                             }
                         });
                         ui.end_row();
@@ -1010,6 +1463,9 @@ impl App {
             self.selected = self.edit.endpoints.len() - 1;
             self.dirty = true;
             self.load_selected();
+        }
+        if go_keys {
+            self.go(Page::Settings);
         }
     }
 
@@ -1462,34 +1918,9 @@ impl App {
         changed |= self.https_card(ui, t);
         ui.add_space(12.0);
 
-        card_frame(PURPLE).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.label(RichText::new("Keys").size(17.0).strong().color(TEXT));
-            ui.label(RichText::new("Apps send the API key as a Bearer token or x-api-key. The admin key opens the web panel from other devices (on this PC it opens without one).").small().color(MUTED));
-            ui.add_space(8.0);
-            egui::Grid::new("keys").num_columns(2).spacing([16.0, 10.0]).show(ui, |ui| {
-                for (label, which) in [("API key", 0), ("Admin key", 1)] {
-                    ui.label(RichText::new(label).color(MUTED));
-                    ui.horizontal(|ui| {
-                        let k = if which == 0 { &mut self.edit.api_token } else { &mut self.edit.admin_token };
-                        changed |= ui.add(TextEdit::singleline(k).password(!self.show_keys).hint_text("none (open)").desired_width(320.0).font(egui::TextStyle::Monospace)).changed();
-                        if ui.small_button("Generate").clicked() {
-                            *k = new_key();
-                            changed = true;
-                        }
-                        if ui.small_button("Copy").clicked() {
-                            ui.ctx().copy_text(k.clone());
-                        }
-                        if ui.small_button("Clear").clicked() {
-                            k.clear();
-                            changed = true;
-                        }
-                    });
-                    ui.end_row();
-                }
-            });
-            ui.checkbox(&mut self.show_keys, "Show keys");
-        });
+        self.api_keys_card(ui, t);
+        ui.add_space(12.0);
+        self.admin_key_card(ui, t);
         ui.add_space(12.0);
 
         self.tailscale_card(ui, t);

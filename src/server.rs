@@ -154,7 +154,7 @@ pub fn route(engine: &Arc<Engine>, req: &Request, stream: &mut (dyn Write + Send
     match (req.method.as_str(), segs.as_slice()) {
         ("GET", []) | ("GET", ["index.html"]) => Some(Response::text(200, "text/html; charset=utf-8", crate::INDEX_HTML)),
         ("GET", ["health"]) => Some(Response::json(200, &json!({ "ok": true, "app": "LocalAPI", "version": env!("CARGO_PKG_VERSION") }))),
-        ("GET", ["v1", "models"]) => Some(auth_api(&cfg, req, None).map_or_else(|r| r, |_| models(engine, None))),
+        ("GET", ["v1", "models"]) => Some(models_route(engine, req, None)),
         ("POST", ["v1", "chat", "completions"]) => chat_route(engine, &cfg, req, stream, ApiStyle::OpenAI, None),
         ("POST", ["v1", "messages"]) => chat_route(engine, &cfg, req, stream, ApiStyle::Anthropic, None),
         ("POST", ["v1", "messages", "count_tokens"]) | ("POST", [_, "v1", "messages", "count_tokens"]) => {
@@ -163,7 +163,7 @@ pub fn route(engine: &Arc<Engine>, req: &Request, stream: &mut (dyn Write + Send
             });
             Some(Response::json(200, &json!({ "input_tokens": n.unwrap_or(0) })))
         }
-        ("GET", [id, "v1", "models"]) if *id != "admin" => Some(auth_api(&cfg, req, Some(id)).map_or_else(|r| r, |_| models(engine, Some(id)))),
+        ("GET", [id, "v1", "models"]) if *id != "admin" => Some(models_route(engine, req, Some(id))),
         ("POST", [id, "v1", "chat", "completions"]) => chat_route(engine, &cfg, req, stream, ApiStyle::OpenAI, Some(id)),
         ("POST", [id, "v1", "messages"]) => chat_route(engine, &cfg, req, stream, ApiStyle::Anthropic, Some(id)),
         (_, ["admin", "api", rest @ ..]) => Some(admin(engine, &cfg, req, rest)),
@@ -171,31 +171,38 @@ pub fn route(engine: &Arc<Engine>, req: &Request, stream: &mut (dyn Write + Send
     }
 }
 
-fn auth_api(cfg: &Config, req: &Request, endpoint: Option<&str>) -> Result<(), Response> {
-    let mut keys: Vec<&str> = vec![];
-    if !cfg.api_token.is_empty() {
-        keys.push(&cfg.api_token);
+/// Who may call: with no API keys made, everyone (Ok(None)); otherwise the key sent must exist
+/// (401) and, when `endpoint` is given, open that endpoint (403).
+fn auth_api(engine: &Engine, req: &Request, endpoint: Option<&str>) -> Result<Option<crate::config::ApiKey>, (u16, String)> {
+    if engine.config().api_keys.is_empty() {
+        return Ok(None);
     }
-    if let Some(e) = endpoint.and_then(|id| cfg.endpoint(id)) {
-        if !e.token.is_empty() {
-            keys.push(&e.token);
+    let Some(k) = req.bearer().and_then(|t| engine.key_for(&t)) else {
+        return Err((401, "Missing or wrong API key for LocalAPI".into()));
+    };
+    if let Some(ep) = endpoint {
+        if !k.allows(ep) {
+            let what = if ep.eq_ignore_ascii_case(crate::config::MASTERMIND_SCOPE) { "the Mastermind room".to_string() } else { format!("the {ep} endpoint") };
+            return Err((403, format!("This API key (\"{}\") isn't allowed to use {what}. Change what it opens in LocalAPI's Settings → API keys.", k.name)));
         }
     }
-    if keys.is_empty() {
-        return Ok(());
-    }
-    match req.bearer() {
-        Some(t) if keys.iter().any(|k| *k == t) => Ok(()),
-        _ => Err(err(ApiStyle::OpenAI, 401, "Missing or wrong API key for LocalAPI")),
+    Ok(Some(k))
+}
+
+fn models_route(engine: &Engine, req: &Request, only: Option<&str>) -> Response {
+    match auth_api(engine, req, only) {
+        Ok(k) => models(engine, only, k.as_ref()),
+        Err((code, msg)) => err(ApiStyle::OpenAI, code, &msg),
     }
 }
 
-fn models(engine: &Engine, only: Option<&str>) -> Response {
+fn models(engine: &Engine, only: Option<&str>, key: Option<&crate::config::ApiKey>) -> Response {
     let cfg = engine.config();
     let mut data = vec![];
-    let want_mm = only.map_or(true, |o| o.eq_ignore_ascii_case("mastermind"));
+    let allowed = |ep: &str| key.map_or(true, |k| k.allows(ep));
+    let want_mm = only.map_or(true, |o| o.eq_ignore_ascii_case("mastermind")) && allowed(crate::config::MASTERMIND_SCOPE);
     for b in engine.backends() {
-        if !b.cfg.enabled || only.map_or(false, |o| !o.eq_ignore_ascii_case(&b.cfg.id)) {
+        if !b.cfg.enabled || only.map_or(false, |o| !o.eq_ignore_ascii_case(&b.cfg.id)) || !allowed(&b.cfg.id) {
             continue;
         }
         data.push(json!({
@@ -253,11 +260,12 @@ fn chat_route(
         }
     };
     let auth_id = match &target {
-        Target::One(b) => Some(b.cfg.id.clone()),
-        Target::Mastermind => None,
+        Target::One(b) => b.cfg.id.clone(),
+        Target::Mastermind => crate::config::MASTERMIND_SCOPE.to_string(),
     };
-    if let Err(r) = auth_api(cfg, req, auth_id.as_deref()) {
-        return Some(r);
+    let _ = cfg;
+    if let Err(r) = auth_api(engine, req, Some(&auth_id)) {
+        return Some(err(style, r.0, &r.1));
     }
     let ws = req.header("x-localapi-workspace").unwrap_or("api").to_string();
     let id = match style {
@@ -485,26 +493,74 @@ pub fn outcome_json(o: &MmOutcome) -> Value {
 // ------------------------------------------------------------------- admin
 
 fn admin_ok(cfg: &Config, req: &Request) -> bool {
-    if cfg.admin_token.is_empty() {
+    if cfg.admin_key_hash.is_empty() {
         return req.peer_loopback;
     }
     let t = req.header("x-admin-token").map(String::from).or_else(|| req.bearer());
-    t.as_deref() == Some(cfg.admin_token.as_str())
+    t.is_some_and(|t| crate::keys::admin_matches(&cfg.admin_key_hash, &t))
+}
+
+fn proof_from(body: &Value) -> crate::engine::Proof {
+    let s = |k: &str| body.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    crate::engine::Proof { admin_key: s("admin_key"), code: s("code") }
+}
+
+fn scope_from(body: &Value) -> Option<Vec<String>> {
+    body.get("endpoints").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect())
 }
 
 fn admin(engine: &Arc<Engine>, cfg: &Config, req: &Request, rest: &[&str]) -> Response {
     if !admin_ok(cfg, req) {
-        let msg = if cfg.admin_token.is_empty() {
-            "The control panel only opens on this computer until you set an admin key in Settings."
+        let msg = if cfg.admin_key_hash.is_empty() {
+            "The control panel only opens on this computer until you make an admin key in Settings."
         } else {
             "Enter the admin key to open the control panel."
         };
-        return Response::json(401, &json!({ "error": msg, "needs_key": !cfg.admin_token.is_empty() }));
+        return Response::json(401, &json!({ "error": msg, "needs_key": !cfg.admin_key_hash.is_empty() }));
     }
     let body = req.json().unwrap_or(Value::Null);
     let ok = |v: Value| Response::json(200, &v);
     let bad = |m: &str| Response::json(400, &json!({ "error": m }));
+    let done = |r: Result<(), String>| match r {
+        Ok(()) => Response::json(200, &json!({ "ok": true })),
+        Err(e) => Response::json(400, &json!({ "error": e })),
+    };
     match (req.method.as_str(), rest) {
+        ("GET", ["keys"]) => ok(json!({ "keys": engine.keys_hidden() })),
+        ("POST", ["keys"]) => {
+            let name = body.get("name").and_then(|v| v.as_str()).unwrap_or("");
+            let all = body.get("all_endpoints").and_then(|v| v.as_bool()).unwrap_or(false);
+            match engine.create_key(name, all, &scope_from(&body).unwrap_or_default()) {
+                Ok(k) => ok(json!({ "ok": true, "key": k })),
+                Err(e) => bad(&e),
+            }
+        }
+        ("POST", ["keys", id]) => {
+            let name = body.get("name").and_then(|v| v.as_str());
+            let all = body.get("all_endpoints").and_then(|v| v.as_bool());
+            let scope = scope_from(&body);
+            done(engine.update_key(id, name, all, scope.as_deref()))
+        }
+        ("DELETE", ["keys", id]) | ("POST", ["keys", id, "delete"]) => done(engine.delete_key(id)),
+        ("POST", ["keys", id, "reveal"]) => match engine.reveal_key(id, &proof_from(&body)) {
+            Ok(k) => ok(json!({ "ok": true, "key": k })),
+            Err(e) => Response::json(403, &json!({ "error": e, "locked_secs": engine.locked_secs() })),
+        },
+        ("POST", ["admin-key"]) => match engine.generate_admin_key() {
+            Ok(k) => ok(json!({ "ok": true, "admin_key": k, "hint": crate::keys::hint(&k) })),
+            Err(e) => bad(&e),
+        },
+        ("DELETE", ["admin-key"]) | ("POST", ["admin-key", "remove"]) => done(engine.remove_admin_key()),
+        ("POST", ["2fa", "start"]) => ok(engine.totp_start()),
+        ("POST", ["2fa", "confirm"]) => done(engine.totp_confirm(body.get("code").and_then(|v| v.as_str()).unwrap_or(""))),
+        ("POST", ["2fa", "cancel"]) => {
+            engine.totp_cancel();
+            ok(json!({ "ok": true }))
+        }
+        ("POST", ["2fa", "off"]) => match engine.totp_off(&proof_from(&body)) {
+            Ok(()) => ok(json!({ "ok": true })),
+            Err(e) => Response::json(403, &json!({ "error": e })),
+        },
         ("GET", ["state"]) => {
             let mut s = engine.state_json();
             s["workspaces"] = json!(engine.workspace_ids());

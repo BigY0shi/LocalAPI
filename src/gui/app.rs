@@ -90,6 +90,34 @@ pub struct MmView {
     pub show_audit: bool,
 }
 
+/// Settings → API keys, admin key and two-step codes.
+#[derive(Default)]
+pub struct KeysView {
+    /// The "New API key" form.
+    pub new_open: bool,
+    pub new_name: String,
+    pub new_all: bool,
+    pub new_scope: Vec<String>,
+    /// A key just made: (name, full key), shown once.
+    pub fresh: Option<(String, String)>,
+    /// The admin key just made, shown once.
+    pub fresh_admin: Option<String>,
+    pub confirm_admin: bool,
+    /// Editing one key: (id, name, all endpoints, endpoints).
+    pub editing: Option<(String, String, bool, Vec<String>)>,
+    pub confirm_delete: Option<String>,
+    /// Asking for the admin key or a code to show this key again.
+    pub reveal_for: Option<String>,
+    pub proof: String,
+    pub proof_error: String,
+    /// Keys shown again: id → full key.
+    pub revealed: HashMap<String, String>,
+    /// Two-step setup: secret and QR squares while waiting for the first code.
+    pub totp: Option<(String, Vec<Vec<bool>>)>,
+    pub totp_code: String,
+    pub totp_off_open: bool,
+}
+
 pub struct App {
     pub engine: Arc<Engine>,
     pub server: Option<ServerHandle>,
@@ -108,7 +136,7 @@ pub struct App {
     pub reviews: Arc<Mutex<Vec<(String, Result<DriverRecord, String>)>>>,
     pub toasts: Vec<Toast>,
     pub mm: MmView,
-    pub show_keys: bool,
+    pub keys: KeysView,
     /// The answer from "Trust on this PC", which waits on Windows' own confirmation.
     pub trust_job: Arc<std::sync::Mutex<Option<Result<String, String>>>>,
     pub trust_running: bool,
@@ -155,7 +183,7 @@ impl App {
                 live: None,
                 show_audit: true,
             },
-            show_keys: false,
+            keys: KeysView::default(),
             trust_job: Default::default(),
             trust_running: false,
             log_filter: String::new(),
@@ -656,10 +684,15 @@ impl eframe::App for App {
             let content = full.shrink2(vec2(30.0, 22.0)).translate(vec2((1.0 - k) * 40.0, 0.0));
             ui.scope_builder(UiBuilder::new().max_rect(content), |ui| {
                 ui.set_opacity(k);
-                egui::ScrollArea::vertical()
-                    .id_salt(("page", self.page as u8))
-                    .auto_shrink([false, false])
-                    .show(ui, |ui| {
+                let mut area = egui::ScrollArea::vertical().id_salt(("page", self.page as u8)).auto_shrink([false, false]);
+                // `--scroll <px>` with --screenshot: look further down a page.
+                if self.screenshot.is_some() && self.frame < 100 {
+                    let args: Vec<String> = std::env::args().collect();
+                    if let Some(px) = args.iter().position(|a| a == "--scroll").and_then(|i| args.get(i + 1)).and_then(|v| v.parse::<f32>().ok()) {
+                        area = area.vertical_scroll_offset(px);
+                    }
+                }
+                area.show(ui, |ui| {
                         ui.set_width(content.width() - 14.0);
                         match self.page {
                             Page::Overview => self.page_overview(ui, t),

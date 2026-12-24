@@ -173,7 +173,27 @@ pub struct Engine {
     last_req: Mutex<HashMap<String, ChatRequest>>,
     /// The running server's HTTPS certificate (None: plain HTTP only).
     pub https: Mutex<Option<crate::tls::HttpsInfo>>,
+    /// A two-step secret being set up, waiting for its first code.
+    pending_totp: Mutex<Option<String>>,
+    /// Wrong admin keys or codes in a row, and when the last one came (ms).
+    fails: Mutex<(u32, u64)>,
+    /// The last two-step step used, so a code can't be used twice.
+    last_totp_step: AtomicU64,
+    /// When each API key was last used (saved to the settings now and then).
+    key_used: Mutex<HashMap<String, u64>>,
+    key_used_saved_ms: AtomicU64,
 }
+
+/// What proves the person may see API keys again or change two-step codes.
+#[derive(Default, Clone, Debug)]
+pub struct Proof {
+    pub admin_key: String,
+    pub code: String,
+}
+
+/// Wrong tries allowed before a minute's pause.
+const MAX_FAILS: u32 = 5;
+const LOCK_MS: u64 = 60_000;
 
 impl Engine {
     pub fn new(config: Config) -> Arc<Engine> {
@@ -196,6 +216,11 @@ impl Engine {
             rooms: Mutex::new(BTreeMap::new()),
             last_req: Mutex::new(HashMap::new()),
             https: Mutex::new(None),
+            pending_totp: Mutex::new(None),
+            fails: Mutex::new((0, 0)),
+            last_totp_step: AtomicU64::new(0),
+            key_used: Mutex::new(HashMap::new()),
+            key_used_saved_ms: AtomicU64::new(0),
         })
     }
 
@@ -213,7 +238,15 @@ impl Engine {
         self.config.read().unwrap().clone()
     }
 
+    /// Apply ordinary settings. Keys, the admin key and two-step codes are left as they are:
+    /// they change only through the key actions below.
     pub fn set_config(&self, mut new: Config) -> Result<(), String> {
+        let old = self.config();
+        new.keep_secrets_from(&old);
+        self.commit_config(new, "Settings saved and applied")
+    }
+
+    fn commit_config(&self, mut new: Config, note: &str) -> Result<(), String> {
         new.normalize();
         {
             let mut bs = self.backends.write().unwrap();
@@ -231,8 +264,254 @@ impl Engine {
         if let Some(p) = self.save_path.lock().unwrap().clone() {
             new.save_to(&p).map_err(|e| format!("Could not save settings: {e}"))?;
         }
-        self.log("info", "settings", "Settings saved and applied");
+        self.log("info", "settings", note);
         Ok(())
+    }
+
+    // ------------------------------------------------------------ API keys
+
+    fn clean_scope(&self, endpoints: &[String]) -> Vec<String> {
+        let cfg = self.config();
+        let mut out: Vec<String> = vec![];
+        for e in endpoints {
+            let e = e.trim().to_ascii_lowercase();
+            let known = e == crate::config::MASTERMIND_SCOPE || cfg.endpoint(&e).is_some();
+            if known && !out.contains(&e) {
+                out.push(e);
+            }
+        }
+        out
+    }
+
+    /// Make a new API key. Returns its record with the full key (shown once in the window,
+    /// and again later only with the admin key or a two-step code).
+    pub fn create_key(&self, name: &str, all_endpoints: bool, endpoints: &[String]) -> Result<crate::config::ApiKey, String> {
+        let scope = self.clean_scope(endpoints);
+        if !all_endpoints && scope.is_empty() {
+            return Err("Pick at least one endpoint (or All endpoints) for the key.".into());
+        }
+        let key = crate::config::ApiKey {
+            id: crate::keys::new_id(),
+            name: if name.trim().is_empty() { "API key".into() } else { name.trim().chars().take(60).collect() },
+            key: crate::keys::new_api_key(),
+            all_endpoints,
+            endpoints: if all_endpoints { vec![] } else { scope },
+            created_ms: crate::keys::now_ms(),
+            last_used_ms: 0,
+        };
+        let mut cfg = self.config();
+        cfg.api_keys.push(key.clone());
+        self.commit_config(cfg, &format!("API key \"{}\" made", key.name))?;
+        Ok(key)
+    }
+
+    /// Rename a key or change what it opens.
+    pub fn update_key(&self, id: &str, name: Option<&str>, all_endpoints: Option<bool>, endpoints: Option<&[String]>) -> Result<(), String> {
+        let scope = endpoints.map(|e| self.clean_scope(e));
+        let mut cfg = self.config();
+        let k = cfg.api_keys.iter_mut().find(|k| k.id == id).ok_or("No such key.")?;
+        if let Some(n) = name {
+            if !n.trim().is_empty() {
+                k.name = n.trim().chars().take(60).collect();
+            }
+        }
+        if let Some(a) = all_endpoints {
+            k.all_endpoints = a;
+        }
+        if let Some(s) = scope {
+            k.endpoints = s;
+        }
+        if k.all_endpoints {
+            k.endpoints.clear();
+        } else if k.endpoints.is_empty() {
+            return Err("Pick at least one endpoint (or All endpoints) for the key.".into());
+        }
+        let note = format!("API key \"{}\" changed", k.name);
+        self.commit_config(cfg, &note)
+    }
+
+    pub fn delete_key(&self, id: &str) -> Result<(), String> {
+        let mut cfg = self.config();
+        let before = cfg.api_keys.len();
+        let name = cfg.api_keys.iter().find(|k| k.id == id).map(|k| k.name.clone()).unwrap_or_default();
+        cfg.api_keys.retain(|k| k.id != id);
+        if cfg.api_keys.len() == before {
+            return Err("No such key.".into());
+        }
+        self.key_used.lock().unwrap().remove(id);
+        self.commit_config(cfg, &format!("API key \"{name}\" deleted"))
+    }
+
+    /// The key a request sent, if it is one of ours; notes when it was used.
+    pub fn key_for(&self, sent: &str) -> Option<crate::config::ApiKey> {
+        let k = self.config.read().unwrap().api_key(sent).cloned()?;
+        let now = crate::keys::now_ms();
+        self.key_used.lock().unwrap().insert(k.id.clone(), now);
+        // Save "last used" now and then, not on every call.
+        let saved = self.key_used_saved_ms.load(Ordering::Relaxed);
+        if now.saturating_sub(saved) > 10 * 60_000 {
+            self.key_used_saved_ms.store(now, Ordering::Relaxed);
+            self.save_last_used();
+        }
+        Some(k)
+    }
+
+    fn save_last_used(&self) {
+        let used = self.key_used.lock().unwrap().clone();
+        let mut cfg = self.config.write().unwrap();
+        for k in &mut cfg.api_keys {
+            if let Some(t) = used.get(&k.id) {
+                k.last_used_ms = k.last_used_ms.max(*t);
+            }
+        }
+        if let Some(p) = self.save_path.lock().unwrap().clone() {
+            let _ = cfg.save_to(&p);
+        }
+    }
+
+    /// When a key was last used (this run's uses included).
+    pub fn key_last_used(&self, k: &crate::config::ApiKey) -> u64 {
+        self.key_used.lock().unwrap().get(&k.id).copied().unwrap_or(0).max(k.last_used_ms)
+    }
+
+    /// The key list safe to show: secrets cut short, this run's uses included.
+    pub fn keys_hidden(&self) -> Vec<crate::config::ApiKey> {
+        self.config().api_keys.iter().map(|k| crate::config::ApiKey { last_used_ms: self.key_last_used(k), ..k.hidden() }).collect()
+    }
+
+    // ------------------------------------------------------------ proving who is asking
+
+    /// Seconds left of the pause after too many wrong tries (0 = not paused).
+    pub fn locked_secs(&self) -> u64 {
+        let (n, at) = *self.fails.lock().unwrap();
+        let now = crate::keys::now_ms();
+        if n >= MAX_FAILS && now < at + LOCK_MS {
+            (at + LOCK_MS - now).div_ceil(1000)
+        } else {
+            0
+        }
+    }
+
+    /// Whether `proof` holds the admin key or a fresh two-step code. Wrong tries are counted.
+    pub fn check_proof(&self, proof: &Proof) -> Result<(), String> {
+        let wait = self.locked_secs();
+        if wait > 0 {
+            return Err(format!("Too many wrong tries. Try again in {wait} seconds."));
+        }
+        let cfg = self.config();
+        let ok = if !proof.admin_key.trim().is_empty() {
+            crate::keys::admin_matches(&cfg.admin_key_hash, &proof.admin_key)
+        } else if !proof.code.trim().is_empty() && cfg.totp_enabled {
+            self.use_code(&cfg.totp_secret, &proof.code)
+        } else {
+            return Err(if cfg.admin_key_hash.is_empty() && !cfg.totp_enabled {
+                "Make an admin key or set up two-step codes first, then use one to show keys again.".into()
+            } else {
+                "Type the admin key or a two-step code.".into()
+            });
+        };
+        let mut f = self.fails.lock().unwrap();
+        if ok {
+            *f = (0, 0);
+            Ok(())
+        } else {
+            let n = if f.0 >= MAX_FAILS { 1 } else { f.0 + 1 };
+            *f = (n, crate::keys::now_ms());
+            Err(if n >= MAX_FAILS { "That's not right. Too many wrong tries: wait a minute.".into() } else { "That's not right.".into() })
+        }
+    }
+
+    /// Accept a code once (a code that already worked is refused).
+    fn use_code(&self, secret: &str, code: &str) -> bool {
+        match crate::keys::totp_step(secret, code, crate::keys::now_secs()) {
+            Some(step) => {
+                let last = self.last_totp_step.load(Ordering::Relaxed);
+                if step <= last {
+                    return false;
+                }
+                self.last_totp_step.store(step, Ordering::Relaxed);
+                true
+            }
+            None => false,
+        }
+    }
+
+    /// The full key, for someone who gave the admin key or a two-step code.
+    pub fn reveal_key(&self, id: &str, proof: &Proof) -> Result<String, String> {
+        if !self.config().api_keys.iter().any(|k| k.id == id) {
+            return Err("No such key.".into());
+        }
+        self.check_proof(proof)?;
+        let k = self.config().api_keys.into_iter().find(|k| k.id == id).ok_or("No such key.")?;
+        self.log("info", "keys", &format!("API key \"{}\" shown again", k.name));
+        Ok(k.key)
+    }
+
+    // ------------------------------------------------------------ admin key
+
+    /// Make (or replace) the admin key. The full key is returned only this once.
+    pub fn generate_admin_key(&self) -> Result<String, String> {
+        let key = crate::keys::new_admin_key();
+        let mut cfg = self.config();
+        let replacing = !cfg.admin_key_hash.is_empty();
+        cfg.admin_key_hash = crate::keys::sha256_hex(&key);
+        cfg.admin_key_hint = crate::keys::hint(&key);
+        self.commit_config(cfg, if replacing { "Admin key replaced" } else { "Admin key made" })?;
+        Ok(key)
+    }
+
+    pub fn remove_admin_key(&self) -> Result<(), String> {
+        let mut cfg = self.config();
+        cfg.admin_key_hash.clear();
+        cfg.admin_key_hint.clear();
+        self.commit_config(cfg, "Admin key removed: the control panel opens from this computer only")
+    }
+
+    // ------------------------------------------------------------ two-step codes
+
+    /// Start setting up two-step codes: a new secret, its address and QR code. Nothing changes
+    /// until a code from the app is confirmed.
+    pub fn totp_start(&self) -> Value {
+        let secret = crate::keys::new_totp_secret();
+        *self.pending_totp.lock().unwrap() = Some(secret.clone());
+        let uri = crate::keys::otpauth_uri(&secret);
+        json!({ "secret": secret, "uri": uri, "qr": crate::keys::qr_rows(&uri) })
+    }
+
+    /// The secret being set up, if any (for the window's QR code).
+    pub fn totp_pending(&self) -> Option<String> {
+        self.pending_totp.lock().unwrap().clone()
+    }
+
+    pub fn totp_cancel(&self) {
+        *self.pending_totp.lock().unwrap() = None;
+    }
+
+    /// Finish setting up with the first code the app shows.
+    pub fn totp_confirm(&self, code: &str) -> Result<(), String> {
+        let secret = self.totp_pending().ok_or("Start setting up two-step codes first.")?;
+        if crate::keys::totp_step(&secret, code, crate::keys::now_secs()).is_none() {
+            return Err("That code doesn't match. Check the phone's clock and try the newest code.".into());
+        }
+        let mut cfg = self.config();
+        cfg.totp_secret = secret;
+        cfg.totp_enabled = true;
+        self.pending_totp.lock().unwrap().take();
+        self.last_totp_step.store(0, Ordering::Relaxed);
+        self.commit_config(cfg, "Two-step codes turned on")
+    }
+
+    /// Turn two-step codes off (needs the admin key or a current code).
+    pub fn totp_off(&self, proof: &Proof) -> Result<(), String> {
+        let cfg = self.config();
+        if !cfg.totp_enabled {
+            return Ok(());
+        }
+        self.check_proof(proof)?;
+        let mut cfg = self.config();
+        cfg.totp_enabled = false;
+        cfg.totp_secret.clear();
+        self.commit_config(cfg, "Two-step codes turned off")
     }
 
     pub fn backends(&self) -> Vec<Arc<Backend>> {
@@ -1003,7 +1282,14 @@ Never grade or score your own answers: only other models review them.",
             "base_url": self.base_url(),
             "http_url": cfg.http_url(),
             "https": self.https.lock().unwrap().clone(),
-            "config": cfg,
+            "config": Config { api_keys: self.keys_hidden(), ..cfg.redacted() },
+            "security": {
+                "admin_key_set": !cfg.admin_key_hash.is_empty(),
+                "admin_key_hint": cfg.admin_key_hint,
+                "totp_enabled": cfg.totp_enabled,
+                "keys_open": cfg.api_keys.is_empty(),
+                "locked_secs": self.locked_secs(),
+            },
             "backends": backends,
             "scan": scan,
             "logs": logs,

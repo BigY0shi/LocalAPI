@@ -9,6 +9,7 @@ pub mod drivers;
 pub mod engine;
 pub mod gate;
 pub mod http;
+pub mod keys;
 pub mod protocol;
 pub mod room;
 pub mod scanner;

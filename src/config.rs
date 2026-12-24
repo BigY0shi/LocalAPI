@@ -88,7 +88,8 @@ pub struct EndpointConfig {
     pub resume_id: String,
     /// Folder the agent runs in (empty = your home folder).
     pub workdir: String,
-    /// Optional extra key just for this endpoint.
+    /// Older versions' key just for this endpoint; moved into `Config::api_keys` on load.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub token: String,
     pub timeout_secs: u64,
     /// Most live sessions kept per endpoint (one per conversation).
@@ -123,6 +124,40 @@ impl Default for EndpointConfig {
     }
 }
 
+/// The pseudo-endpoint an API key lists to use the Mastermind room.
+pub const MASTERMIND_SCOPE: &str = "mastermind";
+
+/// One API key and the endpoints it opens.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(default)]
+pub struct ApiKey {
+    pub id: String,
+    /// What it's for, e.g. "Phone" or "Cursor on laptop".
+    pub name: String,
+    /// The secret itself (hidden in the windows until shown with the admin key or a two-step code).
+    pub key: String,
+    pub all_endpoints: bool,
+    /// Endpoint ids it opens; `mastermind` for the Mastermind room.
+    pub endpoints: Vec<String>,
+    pub created_ms: u64,
+    pub last_used_ms: u64,
+}
+
+impl ApiKey {
+    pub fn allows(&self, endpoint: &str) -> bool {
+        self.all_endpoints || self.endpoints.iter().any(|e| e.eq_ignore_ascii_case(endpoint))
+    }
+
+    pub fn hint(&self) -> String {
+        crate::keys::hint(&self.key)
+    }
+
+    /// A copy safe to show: the secret cut to its first characters.
+    pub fn hidden(&self) -> ApiKey {
+        ApiKey { key: self.hint(), ..self.clone() }
+    }
+}
+
 /// Endpoint colours offered in the interface: pastel purples of different depths, plus the pastel mint.
 pub const LILAC_SWATCHES: [&str; 9] = ["#CDBBFF", "#B5A3F2", "#DED3FF", "#C2B0FA", "#9F8FDB", "#D6C9FF", "#A592E8", "#E9E0FF", "#A8DCC9"];
 
@@ -154,9 +189,20 @@ pub fn lilac_for_old_default(hex: &str) -> Option<&'static str> {
 pub struct Config {
     pub host: String,
     pub port: u16,
-    /// Key every API call must send (empty = open).
+    /// API keys, each opening the endpoints it lists. None at all = every endpoint is open.
+    pub api_keys: Vec<ApiKey>,
+    /// SHA-256 of the admin key (the key itself is shown once, when it is made).
+    pub admin_key_hash: String,
+    /// The admin key's first characters, to recognise it.
+    pub admin_key_hint: String,
+    /// Two-step codes (an authenticator app) can show API keys again.
+    pub totp_enabled: bool,
+    pub totp_secret: String,
+    /// Older versions' single API key; moved into `api_keys` on load.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub api_token: String,
-    /// Key for the web control panel from other computers (empty = this computer only).
+    /// Older versions' plain admin key, or one set directly in a test; hashed on load.
+    #[serde(skip_serializing_if = "String::is_empty")]
     pub admin_token: String,
     pub endpoints: Vec<EndpointConfig>,
     pub mastermind_enabled: bool,
@@ -186,6 +232,11 @@ impl Default for Config {
         Config {
             host: "127.0.0.1".into(),
             port: crate::DEFAULT_PORT,
+            api_keys: vec![],
+            admin_key_hash: String::new(),
+            admin_key_hint: String::new(),
+            totp_enabled: false,
+            totp_secret: String::new(),
             api_token: String::new(),
             admin_token: String::new(),
             endpoints: vec![],
@@ -295,6 +346,95 @@ impl Config {
             if let Some(new) = lilac_for_old_default(&e.color) {
                 e.color = new.into();
             }
+        }
+        self.migrate_keys();
+    }
+
+    /// Move older versions' keys into the new places: the shared key and each endpoint's own key
+    /// become named API keys, and a plain admin key is replaced by its hash.
+    fn migrate_keys(&mut self) {
+        let now = crate::keys::now_ms();
+        let old = std::mem::take(&mut self.api_token);
+        if !old.trim().is_empty() && !self.api_keys.iter().any(|k| k.key == old.trim()) {
+            self.api_keys.push(ApiKey {
+                id: crate::keys::new_id(),
+                name: "Main key".into(),
+                key: old.trim().into(),
+                all_endpoints: true,
+                endpoints: vec![],
+                created_ms: now,
+                last_used_ms: 0,
+            });
+        }
+        for e in &mut self.endpoints {
+            let old = std::mem::take(&mut e.token);
+            if !old.trim().is_empty() && !self.api_keys.iter().any(|k| k.key == old.trim()) {
+                self.api_keys.push(ApiKey {
+                    id: crate::keys::new_id(),
+                    name: format!("{} key", e.name),
+                    key: old.trim().into(),
+                    all_endpoints: false,
+                    endpoints: vec![e.id.clone()],
+                    created_ms: now,
+                    last_used_ms: 0,
+                });
+            }
+        }
+        let old = std::mem::take(&mut self.admin_token);
+        if !old.trim().is_empty() {
+            self.admin_key_hash = crate::keys::sha256_hex(old.trim());
+            self.admin_key_hint = crate::keys::hint(old.trim());
+        }
+        for k in &mut self.api_keys {
+            if k.id.is_empty() {
+                k.id = crate::keys::new_id();
+            }
+            k.name = k.name.trim().to_string();
+            if k.name.is_empty() {
+                k.name = "API key".into();
+            }
+        }
+        if self.totp_secret.is_empty() {
+            self.totp_enabled = false;
+        }
+    }
+
+    /// The API key that is exactly `key`, if any.
+    pub fn api_key(&self, key: &str) -> Option<&ApiKey> {
+        let key = key.trim();
+        if key.is_empty() {
+            return None;
+        }
+        self.api_keys.iter().find(|k| crate::keys::same(&k.key, key))
+    }
+
+    /// A copy safe to show or send to the web panel: API keys cut to their first characters,
+    /// and no admin hash or two-step secret.
+    pub fn redacted(&self) -> Config {
+        let mut c = self.clone();
+        c.api_keys = self.api_keys.iter().map(ApiKey::hidden).collect();
+        c.admin_key_hash = String::new();
+        c.totp_secret = String::new();
+        c.api_token = String::new();
+        c.admin_token = String::new();
+        for e in &mut c.endpoints {
+            e.token = String::new();
+        }
+        c
+    }
+
+    /// Keep the keys, admin key and two-step setup of `old`: ordinary settings saves never
+    /// change them (they change only through the key actions, which check who is asking).
+    pub fn keep_secrets_from(&mut self, old: &Config) {
+        self.api_keys = old.api_keys.clone();
+        self.admin_key_hash = old.admin_key_hash.clone();
+        self.admin_key_hint = old.admin_key_hint.clone();
+        self.totp_enabled = old.totp_enabled;
+        self.totp_secret = old.totp_secret.clone();
+        self.api_token = String::new();
+        self.admin_token = String::new();
+        for e in &mut self.endpoints {
+            e.token = String::new();
         }
     }
 }
