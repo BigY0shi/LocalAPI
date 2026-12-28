@@ -14,7 +14,12 @@ LocalAPI scans your computer for AI command-line agents, gives each one its own 
 
 ## Download
 
-Grab `LocalAPI-<version>-windows-x64.zip` from [Releases](https://github.com/BigY0shi/LocalAPI/releases), unzip it, and run `localapi.exe`. It scans your computer on first start. Windows 10 or 11 (64-bit); the AI agents you want to use must already be installed and signed in.
+From [Releases](https://github.com/BigY0shi/LocalAPI/releases), either:
+
+- **Installer**: run `LocalAPI-Setup-<version>.exe`. It installs LocalAPI for your Windows account (no administrator rights), with Start menu and desktop shortcuts and an entry in Settings → Apps to uninstall it. Running a newer setup updates it; your settings are kept.
+- **Portable**: unzip `LocalAPI-<version>-windows-x64.zip` anywhere and run `localapi.exe`.
+
+It scans your computer on first start. The app isn't code-signed yet, so SmartScreen may ask you to confirm ("More info" → "Run anyway"). Windows 10 or 11 (64-bit); the AI agents you want to use must already be installed and signed in.
 
 ## Features
 
@@ -75,7 +80,10 @@ cargo build --release
 target/release/localapi            # the app
 target/release/localapi --serve    # headless server only (add --port 4141 to choose the port)
 target/release/localapi --tray     # start tucked away in the system tray
+pwsh scripts/package.ps1           # the installer, portable zip and checksums, in release-assets/
 ```
+
+Pushing a tag such as `v0.2.0` makes GitHub build the same files and attach them to that release.
 
 Settings are kept in `%APPDATA%\LocalAPI\config.json` (override with `LOCALAPI_CONFIG`). Certificates are kept in `tls\` beside it (override with `LOCALAPI_TLS_DIR`).
 

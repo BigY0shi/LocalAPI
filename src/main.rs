@@ -2,6 +2,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
 mod gui;
+mod icon_art;
 
 use localapi::config::Config;
 use localapi::engine::Engine;
@@ -72,31 +73,10 @@ fn first_run(engine: &Arc<Engine>) {
     }
 }
 
+/// The window and tray icon (the same picture as the program file's icon).
 pub fn icon() -> egui::IconData {
     let n = 64usize;
-    let mut rgba = vec![0u8; n * n * 4];
-    for y in 0..n {
-        for x in 0..n {
-            let dx = x as f32 - 31.5;
-            let dy = y as f32 - 31.5;
-            let d = (dx * dx + dy * dy).sqrt();
-            let i = (y * n + x) * 4;
-            if d < 30.0 {
-                let t = (x + y) as f32 / (2.0 * n as f32);
-                let ring = ((d - 18.0).abs() < 2.5) as u8 as f32;
-                rgba[i] = (86.0 + t * 64.0 + ring * 80.0).min(255.0) as u8;
-                rgba[i + 1] = (110.0 - t * 30.0 + ring * 100.0).min(255.0) as u8;
-                rgba[i + 2] = (250.0 - t * 10.0) as u8;
-                rgba[i + 3] = if d > 28.0 { ((30.0 - d) / 2.0 * 255.0) as u8 } else { 255 };
-                if d < 7.0 {
-                    rgba[i] = 255;
-                    rgba[i + 1] = 255;
-                    rgba[i + 2] = 255;
-                }
-            }
-        }
-    }
-    egui::IconData { rgba, width: n as u32, height: n as u32 }
+    egui::IconData { rgba: icon_art::icon_rgba(n), width: n as u32, height: n as u32 }
 }
 
 fn main() -> eframe::Result<()> {

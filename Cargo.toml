@@ -1,6 +1,6 @@
 [package]
 name = "localapi"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "LocalAPI - turn your AI CLI subscriptions into OpenAI / Anthropic style API endpoints"
 repository = "https://github.com/BigY0shi/LocalAPI"
@@ -13,6 +13,10 @@ path = "src/lib.rs"
 [[bin]]
 name = "localapi"
 path = "src/main.rs"
+
+[[bin]]
+name = "localapi-setup"
+path = "src/bin/setup.rs"
 
 [[bin]]
 name = "localapi-fake-agent"
@@ -32,9 +36,16 @@ time = "0.3"
 ring = "0.17"
 qrcode = { version = "0.14", default-features = false }
 raw-window-handle = "0.6"
+miniz_oxide = "0.8"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+windows-sys = { version = "0.59", features = ["Win32_Foundation", "Win32_Graphics_Dwm", "Win32_Graphics_Gdi", "Win32_System_Com", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[profile.release]
+# Smaller, self-contained program files for the release.
+lto = "thin"
+codegen-units = 1
+strip = true
 
 [profile.dev]
 opt-level = 1

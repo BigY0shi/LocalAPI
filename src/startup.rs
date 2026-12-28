@@ -61,6 +61,11 @@ pub fn refresh() -> bool {
     false
 }
 
+/// Set the exact command Windows runs at sign-in (None removes it). Used by the installer.
+pub fn set_command(cmd: Option<&str>) -> Result<(), String> {
+    write(cmd)
+}
+
 fn write(cmd: Option<&str>) -> Result<(), String> {
     if let Ok(f) = std::env::var("LOCALAPI_STARTUP_FILE") {
         return match cmd {
